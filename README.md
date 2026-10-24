@@ -38,7 +38,7 @@ rPerf is a mobile/desktop aviation app that calculates takeoff and landing perfo
 
 ## Features
 
-- **Multi-dimensional interpolation** — weight × pressure altitude × delta ISA for accurate distance computation
+- **Multi-dimensional interpolation** — weight × pressure altitude × OAT, on the POH chart's own axes
 - **Aircraft profiles** — manage multiple aircraft with full POH performance data
 - **Airport & runway lookup** — on-demand data from OpenAIP with AIRAC-cycle-aware caching
 - **Runway visualization** — go/no-go overlay comparing computed distance vs available runway
@@ -46,7 +46,7 @@ rPerf is a mobile/desktop aviation app that calculates takeoff and landing perfo
 - **Wind analysis** — headwind/crosswind decomposition with visual wind rose
 - **Correction factors** — wind, slope, and grass surface penalties
 - **Safety margin** — configurable 0–100% margin on top of computed distances
-- **Extrapolation warning** — alerts when inputs exceed the POH data envelope
+- **Strict data envelope** — inputs outside the POH data or above MTOW are refused, never extrapolated
 - **Import/Export** — CSV format compatible with the rPerf-Tools digitizer
 
 ## Quick Start
@@ -68,7 +68,7 @@ flutter run
 |-----------|-----------|
 | Framework | Flutter (Material 3) |
 | Language | Dart ≥3.3 |
-| Storage | Hive (local NoSQL) |
+| Storage | Hive CE (`hive_ce`, local NoSQL) |
 | API | OpenAIP (airport/runway data) |
 | Platforms | Android, iOS, Desktop |
 

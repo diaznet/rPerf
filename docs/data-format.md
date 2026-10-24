@@ -36,15 +36,11 @@ rPerf uses **CSV** as its single data format for importing and exporting aircraf
 
 ## Temperature
 
-The `temperatureC` column contains the absolute OAT in °C as found in POH performance tables. The app internally converts to delta ISA for interpolation:
-
-```
-deltaISA = temperatureC - (15.0 - 1.9812 × pressureAltitudeFt / 1000)
-```
+The `temperatureC` column contains the absolute OAT in °C as found in POH performance tables. The app stores and interpolates on OAT directly, the same axis as the POH chart; there is no conversion.
 
 ## Distances
 
-All distances are in meters. You only need to fill in the distances you have — leave others empty. The app supports four distance types:
+All distances are in meters. You only need to fill in the distances you have — leave others empty (don't write `0`). A distance left empty everywhere shows as "no data" in the app, never as 0 m. The app supports four distance types:
 
 - `takeoffGroundRollM` — takeoff ground roll
 - `takeoffOver50M` — takeoff distance to clear 50 ft / 15 m obstacle
@@ -53,7 +49,7 @@ All distances are in meters. You only need to fill in the distances you have —
 
 ## Runway Types
 
-`runwayType` accepts `concrete` or `grass`. If only concrete data is provided, a configurable grass penalty percentage is applied automatically when grass is selected in the compute page.
+`runwayType` accepts `concrete` or `grass`. When grass is selected and a distance has no grass data, the concrete value is used with the aircraft's grass penalty percentage. If no grass penalty is set, that distance is an error.
 
 ## Correction Factors
 
@@ -72,13 +68,14 @@ If correction factors are the same for all points, just repeat the same values o
 
 ## Data Grid Guidelines
 
-The interpolation engine performs trilinear interpolation across **weight × pressure altitude × temperature**:
+The interpolation engine performs trilinear interpolation across **weight × pressure altitude × OAT**, separately for each of the four distances:
 
-- Provide a **complete grid**: every combination of your chosen weight, altitude, and temperature values
-- Multiple weights supported (e.g., 800, 900, 1000 kg)
+- **The data is the envelope.** On every axis, the input must lie between two values present in the data (or on one). Anything outside is refused with an error naming the axis and the available range — the app never clamps or extrapolates.
+- Provide a **complete grid**: every combination of your chosen weight, altitude, and temperature values. A hole in the grid makes the conditions around it unavailable.
+- Multiple weights supported (e.g., 800, 900, 1000 kg). Weights above the aircraft's MTOW are always refused.
 - Temperature grids do not need to be aligned across altitude levels
+- A distance published at a single temperature (or weight, or altitude) only works at exactly that value
 - More points = more accurate. Typical POH tables: 3–4 weights × 4–6 altitudes × 5–13 temperatures
-- Inputs outside the data envelope are clamped with an extrapolation warning
 
 ## Examples
 
