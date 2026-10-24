@@ -55,6 +55,8 @@ class _ComputePageState extends State<ComputePage> {
   final toraCtrl = TextEditingController();
   final todaCtrl = TextEditingController();
   final ldaCtrl = TextEditingController();
+  // TODA field holds TORA because TODA isn't published; cleared once the pilot types their own TODA
+  bool _todaFromTora = false;
 
   @override
   void initState() {
@@ -164,7 +166,7 @@ class _ComputePageState extends State<ComputePage> {
 
   List<RunwayCheck> get _takeoffChecks => [
     Performance.check('TORA', _phase(DistanceKind.takeoffGroundRoll), _declared(toraCtrl), _marginFactor),
-    Performance.check('TODA', _phase(DistanceKind.takeoffOver50), _declared(todaCtrl), _marginFactor),
+    Performance.check(_todaFromTora ? 'TODA (from TORA)' : 'TODA', _phase(DistanceKind.takeoffOver50), _declared(todaCtrl), _marginFactor),
   ];
 
   RunwayCheck get _takeoffVerdict => Performance.limiting(_takeoffChecks);
@@ -301,11 +303,14 @@ class _ComputePageState extends State<ComputePage> {
       toraCtrl.clear();
       todaCtrl.clear();
       ldaCtrl.clear();
+      setState(() => _todaFromTora = false);
     } else {
-      // Unpublished distances stay empty: the matching runway check then asks for the AIP value
+      // Unpublished TORA/LDA stay empty: the matching runway check then asks for the AIP value.
+      // Unpublished TODA is proposed from TORA, visibly marked as a guess.
       toraCtrl.text = dir.toraM?.toStringAsFixed(0) ?? '';
-      todaCtrl.text = dir.todaM?.toStringAsFixed(0) ?? '';
+      todaCtrl.text = dir.todaOrTora?.toStringAsFixed(0) ?? '';
       ldaCtrl.text = dir.ldaM?.toStringAsFixed(0) ?? '';
+      setState(() => _todaFromTora = dir.todaGuessedFromTora);
     }
   }
 
@@ -575,7 +580,9 @@ class _ComputePageState extends State<ComputePage> {
                         controller: toraCtrl,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(labelText: 'TORA (m)', helperText: 'Take-Off Run Available'),
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (v) => setState(() {
+                          if (_todaFromTora) todaCtrl.text = v; // keep the guess in step with TORA
+                        }),
                       ),
                     ),
                     SizedBox(
@@ -583,8 +590,18 @@ class _ComputePageState extends State<ComputePage> {
                       child: TextField(
                         controller: todaCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'TODA (m)', helperText: 'Take-Off Dist. Available'),
-                        onChanged: (_) => setState(() {}),
+                        decoration: _todaFromTora
+                            ? InputDecoration(
+                                labelText: 'TODA (m)',
+                                filled: true,
+                                fillColor: Colors.orange.withValues(alpha: 0.12),
+                                prefixIcon: Icon(Icons.warning_amber_rounded, color: Colors.orange.shade800, size: 20),
+                                helperText: 'Not published — copied from TORA',
+                                helperMaxLines: 2,
+                                helperStyle: TextStyle(color: Colors.orange.shade800),
+                              )
+                            : const InputDecoration(labelText: 'TODA (m)', helperText: 'Take-Off Dist. Available'),
+                        onChanged: (_) => setState(() => _todaFromTora = false), // the pilot's own value now
                       ),
                     ),
                     SizedBox(

@@ -47,6 +47,13 @@ class RunwayDirection {
   /// No declared distances published for this direction.
   const RunwayDirection.unpublished({required this.ident}) : toraM = null, todaM = null, ldaM = null;
 
+  /// TODA to propose: the published one, else TORA. TODA = TORA + clearway, so TORA never overstates it.
+  /// TORA and LDA are never guessed.
+  double? get todaOrTora => todaM ?? toraM;
+
+  /// True when [todaOrTora] is a guess copied from TORA rather than a published TODA.
+  bool get todaGuessedFromTora => todaM == null && toraM != null;
+
   Map<String, dynamic> toJson() => {
     'ident': ident,
     'toraM': toraM,

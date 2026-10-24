@@ -36,4 +36,31 @@ void main() {
     expect(r.he.todaM, isNull);
     expect(r.he.ldaM, isNull);
   });
+
+  group('TODA proposed for the form', () {
+    final r = AirportService.parseRunways({
+      'runways': [
+        rwy('09', 90, declared: {'tora': {'value': 900, 'unit': 0}, 'lda': {'value': 850, 'unit': 0}}),
+        rwy('27', 270, declared: {'tora': {'value': 950, 'unit': 0}, 'toda': {'value': 1100, 'unit': 0}}),
+        rwy('18', 180),
+        rwy('36', 360),
+      ],
+    }, 'TEST');
+
+    test('unpublished TODA is copied from TORA and flagged as a guess', () {
+      expect(r[0].le.todaOrTora, 900);
+      expect(r[0].le.todaGuessedFromTora, isTrue);
+    });
+
+    test('a published TODA is used as-is', () {
+      expect(r[0].he.todaOrTora, 1100);
+      expect(r[0].he.todaGuessedFromTora, isFalse);
+    });
+
+    test('without TORA there is nothing to guess from, and TORA/LDA are never guessed', () {
+      expect(r[1].le.todaOrTora, isNull);
+      expect(r[1].le.todaGuessedFromTora, isFalse);
+      expect(r[0].he.ldaM, isNull); // LDA stays unpublished even though TORA and TODA exist
+    });
+  });
 }
