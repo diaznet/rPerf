@@ -270,16 +270,7 @@ class AircraftListPage extends StatelessWidget {
               title: const Text('Duplicate'),
               onTap: () async {
                 Navigator.pop(ctx);
-                final newId = const Uuid().v4();
-                final dup = Aircraft(
-                  id: newId,
-                  registration: '${a.registration}-COPY',
-                  name: a.name,
-                  mtowKg: a.mtowKg,
-                  correctionFactors: a.correctionFactors,
-                  grassPenaltyPercentIfNoGrassData: a.grassPenaltyPercentIfNoGrassData,
-                  points: a.points,
-                );
+                final dup = a.duplicate(id: const Uuid().v4(), registration: '${a.registration}-COPY');
                 await HiveService.addAircraft(dup);
               },
             ),
