@@ -302,9 +302,10 @@ class _ComputePageState extends State<ComputePage> {
       todaCtrl.clear();
       ldaCtrl.clear();
     } else {
-      toraCtrl.text = dir.toraM.toStringAsFixed(0);
-      todaCtrl.text = dir.todaM.toStringAsFixed(0);
-      ldaCtrl.text = dir.ldaM.toStringAsFixed(0);
+      // Unpublished distances stay empty: the matching runway check then asks for the AIP value
+      toraCtrl.text = dir.toraM?.toStringAsFixed(0) ?? '';
+      todaCtrl.text = dir.todaM?.toStringAsFixed(0) ?? '';
+      ldaCtrl.text = dir.ldaM?.toStringAsFixed(0) ?? '';
     }
   }
 
@@ -563,7 +564,7 @@ class _ComputePageState extends State<ComputePage> {
                   style: labelsStyle,
                 ),
                 const SizedBox(height: 8),
-                Text('Declared distances for RWY ${_activeDirection!.ident} (editable — verify against AIP)', style: labelsStyle),
+                Text('Declared distances for RWY ${_activeDirection!.ident} (editable — verify against AIP; empty = not published)', style: labelsStyle),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 12, runSpacing: 12,

@@ -13,6 +13,7 @@ class AirportService {
   static const _metaBoxName = 'airport_meta';
   static const _airportsBoxName = 'airports_box';
   static const _runwaysBoxName = 'runways_box';
+  static const _cacheSchema = 2; // bump when the cached airport/runway format changes
 
   static late Box _metaBox;
   static late Box<Map> _airportsBox;
@@ -32,6 +33,14 @@ class AirportService {
     _metaBox = await Hive.openBox(_metaBoxName);
     _airportsBox = await Hive.openBox<Map>(_airportsBoxName);
     _runwaysBox = await Hive.openBox<List>(_runwaysBoxName);
+    // Version 2: unpublished declared distances are stored as null instead of the physical length.
+    // Older caches hold those guessed values, so drop them once.
+    if (_metaBox.get('cacheSchema', defaultValue: 1) != _cacheSchema) {
+      await _airportsBox.clear();
+      await _runwaysBox.clear();
+      await _metaBox.put('cacheSchema', _cacheSchema);
+      debugPrint('[AirportService] init: cache format changed — cleared');
+    }
     debugPrint('[AirportService] init: ${_airportsBox.length} airports in cache');
     // With on-demand fetching, we're always "ready" — data is fetched per query
     status.value = AirportDataStatus.ready;
@@ -205,6 +214,9 @@ class AirportService {
     );
   }
 
+  @visibleForTesting
+  static List<Runway> parseRunways(Map<String, dynamic> item, String icao) => _parseRunways(item, icao);
+
   static List<Runway> _parseRunways(Map<String, dynamic> item, String icao) {
     final rwyList = item['runways'] as List<dynamic>? ?? [];
     // OpenAIP returns one entry per runway direction.
@@ -251,15 +263,15 @@ class AirportService {
         results.add(Runway(
           airportIcao: icao, leIdent: leIdent, heIdent: heIdent,
           lengthM: lengthM, widthM: widthM, surface: surface, lighted: lighted,
-          le: _parseDirection(a, leIdent, lengthM),
-          he: _parseDirection(b, heIdent, lengthM),
+          le: _parseDirection(a, leIdent),
+          he: _parseDirection(b, heIdent),
         ));
       } else {
         results.add(Runway(
           airportIcao: icao, leIdent: leIdent, heIdent: '',
           lengthM: lengthM, widthM: widthM, surface: surface, lighted: lighted,
-          le: _parseDirection(a, leIdent, lengthM),
-          he: RunwayDirection.fromPhysical(ident: '', lengthM: lengthM),
+          le: _parseDirection(a, leIdent),
+          he: const RunwayDirection.unpublished(ident: ''),
         ));
       }
     }
@@ -267,28 +279,31 @@ class AirportService {
     return results;
   }
 
-  static RunwayDirection _parseDirection(
-      Map<String, dynamic> data, String ident, double physicalLengthM) {
+  /// Declared distances exactly as published. A distance OpenAIP doesn't publish stays null:
+  /// guessing it from the physical length can overstate it (displaced threshold, starter extension).
+  static RunwayDirection _parseDirection(Map<String, dynamic> data, String ident) {
     final dd = data['declaredDistance'];
-    if (dd == null || dd is! Map) {
-      return RunwayDirection.fromPhysical(ident: ident, lengthM: physicalLengthM);
-    }
+    if (dd is! Map) return RunwayDirection.unpublished(ident: ident);
     final ddMap = Map<String, dynamic>.from(dd);
-
-    final tora = _ddToMeters(ddMap['tora'], physicalLengthM);
-    final toda = _ddToMeters(ddMap['toda'], tora);
-    final lda = _ddToMeters(ddMap['lda'], physicalLengthM);
-
-    return RunwayDirection(ident: ident, toraM: tora, todaM: toda, ldaM: lda);
+    return RunwayDirection(
+      ident: ident,
+      toraM: _ddValueToMeters(ddMap['tora']),
+      todaM: _ddValueToMeters(ddMap['toda']),
+      ldaM: _ddValueToMeters(ddMap['lda']),
+    );
   }
 
-  static double _ddToMeters(Map<String, dynamic>? dd, double fallback) {
-    if (dd == null) return fallback;
-    final value = (dd['value'] ?? 0).toDouble();
-    if (value <= 0) return fallback;
-    final unit = dd['unit'] ?? 0;
+  /// Extract a declared distance value (tora/toda/lda/asda) from its JSON
+  /// representation: `{"value": <num>, "unit": 0}`.
+  /// Returns null when the entry is absent or has no positive value.
+  static double? _ddValueToMeters(dynamic raw) {
+    if (raw is! Map) return null;
+    final rawValue = raw['value'];
+    final value = (rawValue is num) ? rawValue.toDouble() : double.tryParse('$rawValue');
+    if (value == null || value <= 0) return null;
+    final unit = raw['unit'];
     // 0 = meters, 1 = feet
-    return unit == 1 ? value * 0.3048 : value;
+    return (unit is num && unit.toInt() == 1) ? value * 0.3048 : value;
   }
 
   static double _dimToMeters(Map<String, dynamic>? dim) {

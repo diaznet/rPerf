@@ -30,12 +30,12 @@ class Airport {
   );
 }
 
-/// Declared distances for one direction of a runway.
+/// Declared distances for one direction of a runway; null = not published.
 class RunwayDirection {
-  final String ident; // e.g. "09", "27L"
-  final double toraM; // Take-Off Run Available
-  final double todaM; // Take-Off Distance Available
-  final double ldaM;  // Landing Distance Available
+  final String ident;  // e.g. "09", "27L"
+  final double? toraM; // Take-Off Run Available
+  final double? todaM; // Take-Off Distance Available
+  final double? ldaM;  // Landing Distance Available
 
   const RunwayDirection({
     required this.ident,
@@ -43,6 +43,9 @@ class RunwayDirection {
     required this.todaM,
     required this.ldaM,
   });
+
+  /// No declared distances published for this direction.
+  const RunwayDirection.unpublished({required this.ident}) : toraM = null, todaM = null, ldaM = null;
 
   Map<String, dynamic> toJson() => {
     'ident': ident,
@@ -53,20 +56,9 @@ class RunwayDirection {
 
   factory RunwayDirection.fromJson(Map<String, dynamic> j) => RunwayDirection(
     ident: (j['ident'] ?? '').toString(),
-    toraM: (j['toraM'] ?? 0).toDouble(),
-    todaM: (j['todaM'] ?? 0).toDouble(),
-    ldaM: (j['ldaM'] ?? 0).toDouble(),
-  );
-
-  /// Create from physical length (default when no AIP data available)
-  factory RunwayDirection.fromPhysical({required String ident, required double lengthM}) =>
-      RunwayDirection(ident: ident, toraM: lengthM, todaM: lengthM, ldaM: lengthM);
-
-  RunwayDirection copyWith({double? toraM, double? todaM, double? ldaM}) => RunwayDirection(
-    ident: ident,
-    toraM: toraM ?? this.toraM,
-    todaM: todaM ?? this.todaM,
-    ldaM: ldaM ?? this.ldaM,
+    toraM: (j['toraM'] as num?)?.toDouble(),
+    todaM: (j['todaM'] as num?)?.toDouble(),
+    ldaM: (j['ldaM'] as num?)?.toDouble(),
   );
 }
 
@@ -121,10 +113,10 @@ class Runway {
       lighted: j['lighted'] == true,
       le: j['le'] != null
           ? RunwayDirection.fromJson(Map<String, dynamic>.from(j['le']))
-          : RunwayDirection.fromPhysical(ident: leIdent, lengthM: lengthM),
+          : RunwayDirection.unpublished(ident: leIdent),
       he: j['he'] != null
           ? RunwayDirection.fromJson(Map<String, dynamic>.from(j['he']))
-          : RunwayDirection.fromPhysical(ident: heIdent, lengthM: lengthM),
+          : RunwayDirection.unpublished(ident: heIdent),
     );
   }
 }
