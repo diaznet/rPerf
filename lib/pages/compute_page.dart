@@ -749,5 +749,6 @@ class _ComputePageState extends State<ComputePage> {
     operationLabel: operation,
     distFromLeft: _useLeDirection,
     distanceM: c.ok ? c.requiredM : null,
+    unavailable: !c.ok,
   );
 }

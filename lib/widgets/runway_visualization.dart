@@ -13,6 +13,7 @@ class RunwayVisualization extends StatelessWidget {
   final double? distanceM;    // computed distance (with margin)
   final String operationLabel; // e.g. "Takeoff" or "Landing"
   final bool distFromLeft;    // true = overlay from left end
+  final bool unavailable;     // no verdict possible: runway crossed out in red, like an EFIS failure flag
 
   const RunwayVisualization({
     super.key,
@@ -24,6 +25,7 @@ class RunwayVisualization extends StatelessWidget {
     required this.operationLabel,
     required this.distFromLeft,
     this.distanceM,
+    this.unavailable = false,
   });
 
   @override
@@ -42,6 +44,7 @@ class RunwayVisualization extends StatelessWidget {
               availableM: availableM,
               distanceM: distanceM,
               distFromLeft: distFromLeft,
+              unavailable: unavailable,
             ),
           ),
         ),
@@ -54,7 +57,9 @@ class RunwayVisualization extends StatelessWidget {
   Widget _legend() {
     final items = <Widget>[];
     final avail = availableM;
-    if (distanceM != null && !distanceM!.isNaN && avail != null) {
+    if (unavailable) {
+      items.add(_legendItem(Colors.red, '$operationLabel: no result'));
+    } else if (distanceM != null && !distanceM!.isNaN && avail != null) {
       final ok = distanceM! <= avail;
       items.add(_legendItem(
         ok ? Colors.green : Colors.red,
@@ -84,6 +89,7 @@ class _RunwayPainter extends CustomPainter {
   final double? availableM;
   final double? distanceM;
   final bool distFromLeft;
+  final bool unavailable;
 
   _RunwayPainter({
     required this.leIdent,
@@ -92,6 +98,7 @@ class _RunwayPainter extends CustomPainter {
     required this.availableM,
     this.distanceM,
     required this.distFromLeft,
+    required this.unavailable,
   });
 
   @override
@@ -125,12 +132,13 @@ class _RunwayPainter extends CustomPainter {
       canvas.drawLine(Offset(rwyLeft + rwyWidth - 6, dy), Offset(rwyLeft + rwyWidth - 6, dy + 3), threshPaint);
     }
 
-    // Without a declared distance there is nothing to compare against: draw the bare runway
+    // No verdict, or nothing to compare against: draw the bare runway, crossed out when unavailable
     final availableM = this.availableM;
-    if (availableM == null) {
+    if (unavailable || availableM == null) {
       _drawArrow(canvas, rwyLeft, rwyWidth, centerY, distFromLeft);
       _drawRunwayNumber(canvas, leIdent, rwyLeft + 26, rwyTop + rwyHeight / 2, true);
       _drawRunwayNumber(canvas, heIdent, rwyLeft + rwyWidth - 26, rwyTop + rwyHeight / 2, false);
+      if (unavailable) _drawCross(canvas, Rect.fromLTWH(rwyLeft, rwyTop, rwyWidth, rwyHeight));
       return;
     }
 
@@ -181,6 +189,16 @@ class _RunwayPainter extends CustomPainter {
     _drawRunwayNumber(canvas, heIdent, rwyLeft + rwyWidth - 26, rwyTop + rwyHeight / 2, false);
   }
 
+  /// Red X from corner to corner of the runway rectangle (butt caps, so the lines end exactly at the corners).
+  void _drawCross(Canvas canvas, Rect rwy) {
+    final crossPaint = Paint()
+      ..color = Colors.red
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.butt;
+    canvas.drawLine(rwy.topLeft, rwy.bottomRight, crossPaint);
+    canvas.drawLine(rwy.bottomLeft, rwy.topRight, crossPaint);
+  }
+
   void _drawArrow(Canvas canvas, double rwyLeft, double rwyWidth, double cy, bool leftToRight) {
     final cx = rwyLeft + rwyWidth / 2;
     const len = 18.0;
@@ -217,5 +235,6 @@ class _RunwayPainter extends CustomPainter {
   bool shouldRepaint(covariant _RunwayPainter old) =>
       old.leIdent != leIdent || old.heIdent != heIdent ||
       old.runwayLengthM != runwayLengthM || old.availableM != availableM ||
-      old.distanceM != distanceM || old.distFromLeft != distFromLeft;
+      old.distanceM != distanceM || old.distFromLeft != distFromLeft ||
+      old.unavailable != unavailable;
 }
