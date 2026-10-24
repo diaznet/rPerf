@@ -8,7 +8,7 @@ class RunwayVisualization extends StatelessWidget {
   final String leIdent;
   final String heIdent;
   final double runwayLengthM;
-  final double availableM;    // TORA, TODA, or LDA
+  final double? availableM;   // TORA, TODA, or LDA; null when not published
   final String availableLabel; // e.g. "TORA", "TODA", "LDA"
   final double? distanceM;    // computed distance (with margin)
   final String operationLabel; // e.g. "Takeoff" or "Landing"
@@ -53,14 +53,15 @@ class RunwayVisualization extends StatelessWidget {
 
   Widget _legend() {
     final items = <Widget>[];
-    if (distanceM != null && !distanceM!.isNaN) {
-      final ok = distanceM! <= availableM;
+    final avail = availableM;
+    if (distanceM != null && !distanceM!.isNaN && avail != null) {
+      final ok = distanceM! <= avail;
       items.add(_legendItem(
         ok ? Colors.green : Colors.red,
         '$operationLabel: ${distanceM!.toStringAsFixed(0)} m',
       ));
     }
-    items.add(_legendItem(Colors.white, '$availableLabel: ${availableM.toStringAsFixed(0)} m'));
+    items.add(_legendItem(Colors.white, avail == null ? '$availableLabel: not published' : '$availableLabel: ${avail.toStringAsFixed(0)} m'));
     return Wrap(spacing: 16, runSpacing: 4, children: items);
   }
 
@@ -80,7 +81,7 @@ class _RunwayPainter extends CustomPainter {
   final String leIdent;
   final String heIdent;
   final double runwayLengthM;
-  final double availableM;
+  final double? availableM;
   final double? distanceM;
   final bool distFromLeft;
 
@@ -122,6 +123,15 @@ class _RunwayPainter extends CustomPainter {
     for (double dy = rwyTop + 6; dy < rwyTop + rwyHeight - 6; dy += 7) {
       canvas.drawLine(Offset(rwyLeft + 6, dy), Offset(rwyLeft + 6, dy + 3), threshPaint);
       canvas.drawLine(Offset(rwyLeft + rwyWidth - 6, dy), Offset(rwyLeft + rwyWidth - 6, dy + 3), threshPaint);
+    }
+
+    // Without a declared distance there is nothing to compare against: draw the bare runway
+    final availableM = this.availableM;
+    if (availableM == null) {
+      _drawArrow(canvas, rwyLeft, rwyWidth, centerY, distFromLeft);
+      _drawRunwayNumber(canvas, leIdent, rwyLeft + 26, rwyTop + rwyHeight / 2, true);
+      _drawRunwayNumber(canvas, heIdent, rwyLeft + rwyWidth - 26, rwyTop + rwyHeight / 2, false);
+      return;
     }
 
     // Scale: fit the max of physical length and available distance

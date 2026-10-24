@@ -140,9 +140,16 @@ class ImportExportService {
   // ── CSV parsing ──
 
   static Future<void> _importCsvText(String csv) async {
+    for (final ac in parseCsv(csv)) {
+      await HiveService.addAircraft(ac);
+    }
+  }
+
+  /// Parses an rPerf CSV into aircraft without storing them.
+  static List<Aircraft> parseCsv(String csv) {
     final lines = csv.split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
     debugPrint('[Import] CSV: ${csv.length} chars, ${lines.length} lines');
-    if (lines.isEmpty) return;
+    if (lines.isEmpty) return [];
     final header = _parseCsvLine(lines.first);
     final col = {for (var i = 0; i < header.length; i++) header[i]: i};
     debugPrint('[Import] Header columns: $col');
@@ -157,6 +164,7 @@ class ImportExportService {
       byAc.putIfAbsent(aid, () => []).add(row);
     }
 
+    final aircraft = <Aircraft>[];
     for (final entry in byAc.entries) {
       final rows = entry.value;
       // Reuse the CSV's aircraftId so re-importing a profile replaces it instead of duplicating it
@@ -213,7 +221,7 @@ class ImportExportService {
       }
 
       debugPrint('[Import] Aircraft "$reg" ($name): ${pts.length} points, mtow=$mtow');
-      final ac = Aircraft(
+      aircraft.add(Aircraft(
         id: id,
         registration: reg,
         name: name,
@@ -221,9 +229,9 @@ class ImportExportService {
         grassPenaltyPercentIfNoGrassData: grassPenalty,
         correctionFactors: cf,
         points: pts,
-      );
-      await HiveService.addAircraft(ac);
+      ));
     }
+    return aircraft;
   }
 
   static String? _getCell(List<String> row, Map<String, int> col, String key) {

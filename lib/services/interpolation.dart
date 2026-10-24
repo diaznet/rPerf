@@ -1,271 +1,170 @@
 import '../models/performance_point.dart';
 
-class InterpolatedResult {
-  final double toGround;
-  final double toOver50;
-  final double ldGround;
-  final double ldOver50;
-  final bool isExtrapolated;
+enum DistanceKind {
+  takeoffGroundRoll('takeoff ground roll', true),
+  takeoffOver50('takeoff over 50 ft', true),
+  landingGroundRoll('landing ground roll', false),
+  landingOver50('landing over 50 ft', false);
 
-  // Interpolated per-point correction factors (null = use aircraft defaults)
-  final double? headwindTakeoffPercentPerKt;
-  final double? tailwindTakeoffPercentPerKt;
-  final double? headwindLandingPercentPerKt;
-  final double? tailwindLandingPercentPerKt;
-  final double? slopeTakeoffPercentPerPercent;
-  final double? slopeLandingPercentPerPercent;
+  final String label;
+  final bool isTakeoff;
+  const DistanceKind(this.label, this.isTakeoff);
 
-  InterpolatedResult({
-    required this.toGround,
-    required this.toOver50,
-    required this.ldGround,
-    required this.ldOver50,
-    this.isExtrapolated = false,
-    this.headwindTakeoffPercentPerKt,
-    this.tailwindTakeoffPercentPerKt,
-    this.headwindLandingPercentPerKt,
-    this.tailwindLandingPercentPerKt,
-    this.slopeTakeoffPercentPerPercent,
-    this.slopeLandingPercentPerPercent,
-  });
-
-  static InterpolatedResult nan({bool isExtrapolated = false}) => InterpolatedResult(
-    toGround: double.nan, toOver50: double.nan,
-    ldGround: double.nan, ldOver50: double.nan,
-    isExtrapolated: isExtrapolated,
-  );
+  double? valueOf(PerformancePoint p) => switch (this) {
+    DistanceKind.takeoffGroundRoll => p.takeoffGroundRollM,
+    DistanceKind.takeoffOver50 => p.takeoffOver50M,
+    DistanceKind.landingGroundRoll => p.landingGroundRollM,
+    DistanceKind.landingOver50 => p.landingOver50M,
+  };
 }
 
+/// One interpolated POH distance, or the reason there is none.
+/// [meters] and [error] are mutually exclusive: a distance is never invented outside the data.
+class DistanceResult {
+  final double? meters;
+  final String? error;
+
+  // Per-point correction factors for this phase, interpolated like the distance (null = use aircraft defaults)
+  final double? headwindPercentPerKt;
+  final double? tailwindPercentPerKt;
+  final double? slopePercentPerPercent;
+
+  const DistanceResult._({this.meters, this.error, this.headwindPercentPerKt, this.tailwindPercentPerKt, this.slopePercentPerPercent});
+
+  const DistanceResult.failure(String error) : this._(error: error);
+
+  bool get ok => meters != null;
+}
+
+/// Interpolates POH distances over weight × pressure altitude × OAT.
+///
+/// The envelope is the data itself: on every axis the input must lie between two
+/// data values (or on one). Anything outside is an error, never a clamped value.
 class Interpolator {
-  static InterpolatedResult interpolate(
+  static const _eps = 1e-6;
+
+  /// True when at least one point of [runwayType] publishes [kind].
+  static bool hasData(List<PerformancePoint> points, String runwayType, DistanceKind kind) =>
+      points.any((p) => p.runwayType == runwayType && _has(kind, p));
+
+  static DistanceResult distance(
     List<PerformancePoint> points,
     String runwayType,
+    DistanceKind kind,
     double weightKg,
     double paFt,
     double oatC,
   ) {
-    final pts = points.where((p) => p.runwayType == runwayType).toList();
-    if (pts.isEmpty) return InterpolatedResult.nan();
+    final pts = points.where((p) => p.runwayType == runwayType && _has(kind, p)).toList();
+    if (pts.isEmpty) return DistanceResult.failure('No ${kind.label} data for $runwayType');
 
-    final weights = pts.map((e) => e.weightKg).toSet().toList()..sort();
-
-    // Check if outside data envelope
-    final allAlts = pts.map((e) => e.pressureAltitudeFt).toSet().toList()..sort();
-    final allDeltas = pts.map((e) => e.oatC).toSet().toList()..sort();
-    final extrapolated = weightKg < weights.first || weightKg > weights.last ||
-        paFt < allAlts.first || paFt > allAlts.last ||
-        oatC < allDeltas.first || oatC > allDeltas.last;
-
-    // Separate weight grids for takeoff and landing (they may differ)
-    final toWeights = pts.where((p) => (p.takeoffGroundRollM ?? 0) != 0 || (p.takeoffOver50M ?? 0) != 0)
-        .map((e) => e.weightKg).toSet().toList()..sort();
-    final ldWeights = pts.where((p) => (p.landingGroundRollM ?? 0) != 0 || (p.landingOver50M ?? 0) != 0)
-        .map((e) => e.weightKg).toSet().toList()..sort();
-
-    // Interpolate takeoff on its weight grid
-    InterpolatedResult? toResult;
-    if (toWeights.isNotEmpty) {
-      final twb = _bracket(toWeights, weightKg);
-      final r0 = _bilinearAtWeight(pts, twb.lo, paFt, oatC);
-      final r1 = twb.lo == twb.hi ? r0 : _bilinearAtWeight(pts, twb.hi, paFt, oatC);
-      if (r0 != null || r1 != null) {
-        if (r0 == null) { toResult = r1; }
-        else if (r1 == null || twb.lo == twb.hi) { toResult = r0; }
-        else {
-          final t = (weightKg - twb.lo) / (twb.hi - twb.lo);
-          toResult = _lerpResults(r0, r1, t);
-        }
-      }
-    }
-
-    // Interpolate landing on its weight grid
-    InterpolatedResult? ldResult;
-    if (ldWeights.isNotEmpty) {
-      final lwb = _bracket(ldWeights, weightKg);
-      final r0 = _bilinearAtWeight(pts, lwb.lo, paFt, oatC);
-      final r1 = lwb.lo == lwb.hi ? r0 : _bilinearAtWeight(pts, lwb.hi, paFt, oatC);
-      if (r0 != null || r1 != null) {
-        if (r0 == null) { ldResult = r1; }
-        else if (r1 == null || lwb.lo == lwb.hi) { ldResult = r0; }
-        else {
-          final t = (weightKg - lwb.lo) / (lwb.hi - lwb.lo);
-          ldResult = _lerpResults(r0, r1, t);
-        }
-      }
-    }
-
-    if (toResult == null && ldResult == null) return InterpolatedResult.nan(isExtrapolated: extrapolated);
-
-    return InterpolatedResult(
-      toGround: toResult?.toGround ?? 0,
-      toOver50: toResult?.toOver50 ?? 0,
-      ldGround: ldResult?.ldGround ?? toResult?.ldGround ?? 0,
-      ldOver50: ldResult?.ldOver50 ?? toResult?.ldOver50 ?? 0,
-      isExtrapolated: extrapolated,
-      headwindTakeoffPercentPerKt: toResult?.headwindTakeoffPercentPerKt,
-      tailwindTakeoffPercentPerKt: toResult?.tailwindTakeoffPercentPerKt,
-      headwindLandingPercentPerKt: ldResult?.headwindLandingPercentPerKt,
-      tailwindLandingPercentPerKt: ldResult?.tailwindLandingPercentPerKt,
-      slopeTakeoffPercentPerPercent: toResult?.slopeTakeoffPercentPerPercent,
-      slopeLandingPercentPerPercent: ldResult?.slopeLandingPercentPerPercent,
-    );
-  }
-
-  static InterpolatedResult? _bilinearAtWeight(
-      List<PerformancePoint> pts, double weightKg, double paFt, double dIsa) {
-    final pool = pts.where((p) => (p.weightKg - weightKg).abs() < 1e-6).toList();
-    if (pool.isEmpty) return null;
-
-    // Separate pools: takeoff data vs landing data
-    final toPool = pool.where((p) => (p.takeoffGroundRollM ?? 0) != 0 || (p.takeoffOver50M ?? 0) != 0).toList();
-    final ldPool = pool.where((p) => (p.landingGroundRollM ?? 0) != 0 || (p.landingOver50M ?? 0) != 0).toList();
-
-    // Interpolate takeoff using only points that have takeoff data
-    InterpolatedResult? toResult;
-    if (toPool.isNotEmpty) {
-      final toAlts = toPool.map((e) => e.pressureAltitudeFt).toSet().toList()..sort();
-      final toAb = _bracket(toAlts, paFt);
-      final toRLo = _interpDeltaAtAlt(toPool, weightKg, toAb.lo, dIsa);
-      final toRHi = toAb.lo == toAb.hi ? toRLo : _interpDeltaAtAlt(toPool, weightKg, toAb.hi, dIsa);
-      if (toRLo != null || toRHi != null) {
-        if (toRLo == null) { toResult = toRHi; }
-        else if (toRHi == null || toAb.lo == toAb.hi) { toResult = toRLo; }
-        else {
-          final t = (paFt - toAb.lo) / (toAb.hi - toAb.lo);
-          toResult = _lerpResults(toRLo, toRHi, t);
-        }
-      }
-    }
-
-    // Interpolate landing using only points that have landing data
-    InterpolatedResult? ldResult;
-    if (ldPool.isNotEmpty) {
-      final ldAlts = ldPool.map((e) => e.pressureAltitudeFt).toSet().toList()..sort();
-      final ldAb = _bracket(ldAlts, paFt);
-      final ldRLo = _interpDeltaAtAlt(ldPool, weightKg, ldAb.lo, dIsa);
-      final ldRHi = ldAb.lo == ldAb.hi ? ldRLo : _interpDeltaAtAlt(ldPool, weightKg, ldAb.hi, dIsa);
-      if (ldRLo != null || ldRHi != null) {
-        if (ldRLo == null) { ldResult = ldRHi; }
-        else if (ldRHi == null || ldAb.lo == ldAb.hi) { ldResult = ldRLo; }
-        else {
-          final t = (paFt - ldAb.lo) / (ldAb.hi - ldAb.lo);
-          ldResult = _lerpResults(ldRLo, ldRHi, t);
-        }
-      }
-    }
-
-    if (toResult == null && ldResult == null) return null;
-
-    // Merge: use takeoff from toResult and landing from ldResult
-    return InterpolatedResult(
-      toGround: toResult?.toGround ?? 0,
-      toOver50: toResult?.toOver50 ?? 0,
-      ldGround: ldResult?.ldGround ?? 0,
-      ldOver50: ldResult?.ldOver50 ?? 0,
-      headwindTakeoffPercentPerKt: toResult?.headwindTakeoffPercentPerKt ?? ldResult?.headwindTakeoffPercentPerKt,
-      tailwindTakeoffPercentPerKt: toResult?.tailwindTakeoffPercentPerKt ?? ldResult?.tailwindTakeoffPercentPerKt,
-      headwindLandingPercentPerKt: ldResult?.headwindLandingPercentPerKt ?? toResult?.headwindLandingPercentPerKt,
-      tailwindLandingPercentPerKt: ldResult?.tailwindLandingPercentPerKt ?? toResult?.tailwindLandingPercentPerKt,
-      slopeTakeoffPercentPerPercent: toResult?.slopeTakeoffPercentPerPercent ?? ldResult?.slopeTakeoffPercentPerPercent,
-      slopeLandingPercentPerPercent: ldResult?.slopeLandingPercentPerPercent ?? toResult?.slopeLandingPercentPerPercent,
-    );
-  }
-
-  static InterpolatedResult? _interpDeltaAtAlt(
-      List<PerformancePoint> pool, double w, double alt, double dIsa) {
-    final atAlt = pool.where((p) => (p.pressureAltitudeFt - alt).abs() < 1e-6).toList();
-    if (atAlt.isEmpty) return null;
-
-    final deltas = atAlt.map((e) => e.oatC).toSet().toList()..sort();
-    final db = _bracket(deltas, dIsa);
-
-    final pLo = _find(atAlt, w, alt, db.lo);
-    final pHi = _find(atAlt, w, alt, db.hi);
-
-    if (pLo == null && pHi == null) return null;
-    if (pLo == null) return _pointToResult(pHi!);
-    if (pHi == null || db.lo == db.hi) return _pointToResult(pLo);
-
-    final t = (dIsa - db.lo) / (db.hi - db.lo);
-    return _lerpPointResults(pLo, pHi, t);
-  }
-
-  static InterpolatedResult _pointToResult(PerformancePoint p) =>
-      InterpolatedResult(
-        toGround: p.takeoffGroundRollM ?? 0, toOver50: p.takeoffOver50M ?? 0,
-        ldGround: p.landingGroundRollM ?? 0, ldOver50: p.landingOver50M ?? 0,
-        headwindTakeoffPercentPerKt: p.headwindTakeoffPercentPerKt,
-        tailwindTakeoffPercentPerKt: p.tailwindTakeoffPercentPerKt,
-        headwindLandingPercentPerKt: p.headwindLandingPercentPerKt,
-        tailwindLandingPercentPerKt: p.tailwindLandingPercentPerKt,
-        slopeTakeoffPercentPerPercent: p.slopeTakeoffPercentPerPercent,
-        slopeLandingPercentPerPercent: p.slopeLandingPercentPerPercent,
+    try {
+      final s = _overAxis(
+        keys: _distinct(pts.map((p) => p.weightKg)),
+        value: weightKg,
+        axis: 'Weight', unit: 'kg', context: '',
+        sampleAt: (w) {
+          final atW = pts.where((p) => _eq(p.weightKg, w)).toList();
+          return _overAxis(
+            keys: _distinct(atW.map((p) => p.pressureAltitudeFt)),
+            value: paFt,
+            axis: 'Pressure altitude', unit: 'ft', context: ' at ${_fmt(w)} kg',
+            sampleAt: (alt) {
+              final atAlt = atW.where((p) => _eq(p.pressureAltitudeFt, alt)).toList();
+              return _overAxis(
+                keys: _distinct(atAlt.map((p) => p.oatC)),
+                value: oatC,
+                axis: 'OAT', unit: '°C', context: ' at ${_fmt(alt)} ft, ${_fmt(w)} kg',
+                sampleAt: (t) => _Sample.of(kind, atAlt.firstWhere((p) => _eq(p.oatC, t))),
+              );
+            },
+          );
+        },
       );
-
-  static InterpolatedResult _lerpPointResults(PerformancePoint p0, PerformancePoint p1, double t) {
-    return InterpolatedResult(
-      toGround: _lerp(p0.takeoffGroundRollM ?? 0, p1.takeoffGroundRollM ?? 0, t),
-      toOver50: _lerp(p0.takeoffOver50M ?? 0, p1.takeoffOver50M ?? 0, t),
-      ldGround: _lerp(p0.landingGroundRollM ?? 0, p1.landingGroundRollM ?? 0, t),
-      ldOver50: _lerp(p0.landingOver50M ?? 0, p1.landingOver50M ?? 0, t),
-      headwindTakeoffPercentPerKt: _lerpOpt(p0.headwindTakeoffPercentPerKt, p1.headwindTakeoffPercentPerKt, t),
-      tailwindTakeoffPercentPerKt: _lerpOpt(p0.tailwindTakeoffPercentPerKt, p1.tailwindTakeoffPercentPerKt, t),
-      headwindLandingPercentPerKt: _lerpOpt(p0.headwindLandingPercentPerKt, p1.headwindLandingPercentPerKt, t),
-      tailwindLandingPercentPerKt: _lerpOpt(p0.tailwindLandingPercentPerKt, p1.tailwindLandingPercentPerKt, t),
-      slopeTakeoffPercentPerPercent: _lerpOpt(p0.slopeTakeoffPercentPerPercent, p1.slopeTakeoffPercentPerPercent, t),
-      slopeLandingPercentPerPercent: _lerpOpt(p0.slopeLandingPercentPerPercent, p1.slopeLandingPercentPerPercent, t),
-    );
-  }
-
-  static InterpolatedResult _lerpResults(InterpolatedResult a, InterpolatedResult b, double t) {
-    return InterpolatedResult(
-      toGround: _lerp(a.toGround, b.toGround, t),
-      toOver50: _lerp(a.toOver50, b.toOver50, t),
-      ldGround: _lerp(a.ldGround, b.ldGround, t),
-      ldOver50: _lerp(a.ldOver50, b.ldOver50, t),
-      headwindTakeoffPercentPerKt: _lerpOpt(a.headwindTakeoffPercentPerKt, b.headwindTakeoffPercentPerKt, t),
-      tailwindTakeoffPercentPerKt: _lerpOpt(a.tailwindTakeoffPercentPerKt, b.tailwindTakeoffPercentPerKt, t),
-      headwindLandingPercentPerKt: _lerpOpt(a.headwindLandingPercentPerKt, b.headwindLandingPercentPerKt, t),
-      tailwindLandingPercentPerKt: _lerpOpt(a.tailwindLandingPercentPerKt, b.tailwindLandingPercentPerKt, t),
-      slopeTakeoffPercentPerPercent: _lerpOpt(a.slopeTakeoffPercentPerPercent, b.slopeTakeoffPercentPerPercent, t),
-      slopeLandingPercentPerPercent: _lerpOpt(a.slopeLandingPercentPerPercent, b.slopeLandingPercentPerPercent, t),
-    );
-  }
-
-  static PerformancePoint? _find(List<PerformancePoint> list, double w, double a, double d) {
-    for (final p in list) {
-      if ((p.weightKg - w).abs() < 1e-6 &&
-          (p.pressureAltitudeFt - a).abs() < 1e-6 &&
-          (p.oatC - d).abs() < 1e-6) {
-        return p;
-      }
+      return DistanceResult._(
+        meters: s.meters,
+        headwindPercentPerKt: s.headwind,
+        tailwindPercentPerKt: s.tailwind,
+        slopePercentPerPercent: s.slope,
+      );
+    } on _OutsideEnvelope catch (e) {
+      return DistanceResult.failure(e.message);
     }
-    return null;
   }
 
-  static _Bracket _bracket(List<double> sorted, double value) {
-    double lo = sorted.first;
-    double hi = sorted.last;
+  /// Interpolates along one axis between the two data values that bracket [value].
+  static _Sample _overAxis({
+    required List<double> keys,
+    required double value,
+    required String axis,
+    required String unit,
+    required String context,
+    required _Sample Function(double key) sampleAt,
+  }) {
+    if (value < keys.first - _eps || value > keys.last + _eps) {
+      final range = keys.length == 1
+          ? 'only ${_fmt(keys.first)} $unit'
+          : '${_fmt(keys.first)} to ${_fmt(keys.last)} $unit';
+      throw _OutsideEnvelope('$axis ${_fmt(value)} $unit is outside the POH data ($range$context)');
+    }
+    var lo = keys.first;
+    var hi = keys.last;
+    for (final k in keys) {
+      if (k <= value + _eps) lo = k;
+      if (k >= value - _eps) { hi = k; break; }
+    }
+    final a = sampleAt(lo);
+    if (_eq(lo, hi)) return a;
+    return _Sample.lerp(a, sampleAt(hi), (value - lo) / (hi - lo));
+  }
+
+  static bool _has(DistanceKind kind, PerformancePoint p) {
+    final v = kind.valueOf(p);
+    return v != null && v > 0;
+  }
+
+  static List<double> _distinct(Iterable<double> values) {
+    final sorted = values.toList()..sort();
+    final out = <double>[];
     for (final v in sorted) {
-      if (v <= value) lo = v;
-      if (v >= value) { hi = v; break; }
+      if (out.isEmpty || !_eq(out.last, v)) out.add(v);
     }
-    return _Bracket(lo, hi);
+    return out;
   }
 
-  static double _lerp(double a, double b, double t) => a + (b - a) * t.clamp(0.0, 1.0);
+  static bool _eq(double a, double b) => (a - b).abs() < _eps;
+
+  static String _fmt(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+}
+
+class _Sample {
+  final double meters;
+  final double? headwind;
+  final double? tailwind;
+  final double? slope;
+
+  const _Sample(this.meters, this.headwind, this.tailwind, this.slope);
+
+  factory _Sample.of(DistanceKind kind, PerformancePoint p) => kind.isTakeoff
+      ? _Sample(kind.valueOf(p)!, p.headwindTakeoffPercentPerKt, p.tailwindTakeoffPercentPerKt, p.slopeTakeoffPercentPerPercent)
+      : _Sample(kind.valueOf(p)!, p.headwindLandingPercentPerKt, p.tailwindLandingPercentPerKt, p.slopeLandingPercentPerPercent);
+
+  static _Sample lerp(_Sample a, _Sample b, double t) => _Sample(
+    a.meters + (b.meters - a.meters) * t,
+    _lerpOpt(a.headwind, b.headwind, t),
+    _lerpOpt(a.tailwind, b.tailwind, t),
+    _lerpOpt(a.slope, b.slope, t),
+  );
 
   /// Lerp two optional values. Returns null if both are null; uses the non-null one if only one is set.
   static double? _lerpOpt(double? a, double? b, double t) {
-    if (a == null && b == null) return null;
     if (a == null) return b;
     if (b == null) return a;
-    return _lerp(a, b, t);
+    return a + (b - a) * t;
   }
 }
 
-class _Bracket {
-  final double lo;
-  final double hi;
-  const _Bracket(this.lo, this.hi);
+class _OutsideEnvelope implements Exception {
+  final String message;
+  const _OutsideEnvelope(this.message);
 }
