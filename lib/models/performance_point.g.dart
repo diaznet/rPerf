@@ -20,11 +20,11 @@ class PerformancePointAdapter extends TypeAdapter<PerformancePoint> {
       runwayType: fields[0] as String,
       weightKg: (fields[1] as num).toDouble(),
       pressureAltitudeFt: (fields[2] as num).toDouble(),
-      deltaIsaC: (fields[3] as num).toDouble(),
-      takeoffGroundRollM: (fields[4] as num).toDouble(),
-      takeoffOver50M: (fields[5] as num).toDouble(),
-      landingGroundRollM: (fields[6] as num).toDouble(),
-      landingOver50M: (fields[7] as num).toDouble(),
+      oatC: (fields[14] as num).toDouble(),
+      takeoffGroundRollM: (fields[4] as num?)?.toDouble(),
+      takeoffOver50M: (fields[5] as num?)?.toDouble(),
+      landingGroundRollM: (fields[6] as num?)?.toDouble(),
+      landingOver50M: (fields[7] as num?)?.toDouble(),
       headwindTakeoffPercentPerKt: (fields[8] as num?)?.toDouble(),
       tailwindTakeoffPercentPerKt: (fields[9] as num?)?.toDouble(),
       headwindLandingPercentPerKt: (fields[10] as num?)?.toDouble(),
@@ -44,8 +44,6 @@ class PerformancePointAdapter extends TypeAdapter<PerformancePoint> {
       ..write(obj.weightKg)
       ..writeByte(2)
       ..write(obj.pressureAltitudeFt)
-      ..writeByte(3)
-      ..write(obj.deltaIsaC)
       ..writeByte(4)
       ..write(obj.takeoffGroundRollM)
       ..writeByte(5)
@@ -65,7 +63,9 @@ class PerformancePointAdapter extends TypeAdapter<PerformancePoint> {
       ..writeByte(12)
       ..write(obj.slopeTakeoffPercentPerPercent)
       ..writeByte(13)
-      ..write(obj.slopeLandingPercentPerPercent);
+      ..write(obj.slopeLandingPercentPerPercent)
+      ..writeByte(14)
+      ..write(obj.oatC);
   }
 
   @override

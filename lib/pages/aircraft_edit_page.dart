@@ -175,7 +175,7 @@ class _AircraftEditPageState extends State<AircraftEditPage> {
                   ],
                 ),
                 if (ac.points.isEmpty)
-                  const Text('No performance points yet. Add points from POH (pressure altitude & Delta ISA grid).')
+                  const Text('No performance points yet. Add points from POH (pressure altitude & OAT grid).')
                 else
                   ListView.builder(
                     shrinkWrap: true,
@@ -185,8 +185,8 @@ class _AircraftEditPageState extends State<AircraftEditPage> {
                       final p = ac.points[i];
                       return Card(
                         child: ListTile(
-                          title: Text('${p.runwayType} • W ${p.weightKg.toStringAsFixed(0)} kg • PA ${p.pressureAltitudeFt.toStringAsFixed(0)} ft • ΔISA ${p.deltaIsaC.toStringAsFixed(0)} °C'),
-                          subtitle: Text('TO: GR ${p.takeoffGroundRollM} m / O50 ${p.takeoffOver50M} m • LDG: GR ${p.landingGroundRollM} m / O50 ${p.landingOver50M} m'),
+                          title: Text('${p.runwayType} • W ${p.weightKg.toStringAsFixed(0)} kg • PA ${p.pressureAltitudeFt.toStringAsFixed(0)} ft • OAT ${p.oatC.toStringAsFixed(0)} °C'),
+                          subtitle: Text('TO: GR ${_dist(p.takeoffGroundRollM)} / O50 ${_dist(p.takeoffOver50M)} • LDG: GR ${_dist(p.landingGroundRollM)} / O50 ${_dist(p.landingOver50M)}'),
                           trailing: IconButton(
                             icon: const Icon(Icons.delete),
                             onPressed: () async {
@@ -216,4 +216,6 @@ class _AircraftEditPageState extends State<AircraftEditPage> {
       ),
     );
   }
+
+  static String _dist(double? m) => m == null ? '—' : '${m.toStringAsFixed(0)} m';
 }

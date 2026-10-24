@@ -114,14 +114,13 @@ class ImportExportService {
   ];
 
   static List<String> _csvRowForPoint(Aircraft a, PerformancePoint p) {
-    final tempC = p.deltaIsaC + (15.0 - 1.9812 * p.pressureAltitudeFt / 1000);
     return [
       a.id, a.registration, a.name, a.mtowKg.toString(),
       (a.grassPenaltyPercentIfNoGrassData ?? '').toString(),
       p.runwayType, p.weightKg.toString(), p.pressureAltitudeFt.toString(),
-      tempC.toStringAsFixed(2),
-      p.takeoffGroundRollM.toString(), p.takeoffOver50M.toString(),
-      p.landingGroundRollM.toString(), p.landingOver50M.toString(),
+      p.oatC.toString(),
+      (p.takeoffGroundRollM ?? '').toString(), (p.takeoffOver50M ?? '').toString(),
+      (p.landingGroundRollM ?? '').toString(), (p.landingOver50M ?? '').toString(),
       (p.headwindTakeoffPercentPerKt ?? a.correctionFactors.headwindTakeoffPercentPerKt).toString(),
       (p.tailwindTakeoffPercentPerKt ?? a.correctionFactors.tailwindTakeoffPercentPerKt).toString(),
       (p.headwindLandingPercentPerKt ?? a.correctionFactors.headwindLandingPercentPerKt).toString(),
@@ -160,7 +159,9 @@ class ImportExportService {
 
     for (final entry in byAc.entries) {
       final rows = entry.value;
-      String id = const Uuid().v4();
+      // Reuse the CSV's aircraftId so re-importing a profile replaces it instead of duplicating it
+      final csvId = _getCell(rows.first, col, 'aircraftId')?.trim() ?? '';
+      String id = csvId.isNotEmpty ? csvId : const Uuid().v4();
       String reg = _getCell(rows.first, col, 'registration') ?? 'N/A';
       String name = _getCell(rows.first, col, 'name') ?? 'Aircraft';
       double mtow = double.tryParse(_getCell(rows.first, col, 'mtowKg') ?? '') ?? 0.0;
@@ -179,9 +180,14 @@ class ImportExportService {
       for (final r in rows) {
         final rt = _getCell(r, col, 'runwayType') ?? '';
         if (rt.isEmpty) continue;
-        final pa = double.tryParse(_getCell(r, col, 'pressureAltitudeFt') ?? '') ?? 0.0;
-        final tempC = double.tryParse(_getCell(r, col, 'temperatureC') ?? '') ?? 15.0;
-        final dIsa = tempC - (15.0 - 1.9812 * pa / 1000);
+        // A point without its full coordinates can't be placed on the grid: skip it rather than invent a value
+        final weight = _num(r, col, 'weightKg');
+        final pa = _num(r, col, 'pressureAltitudeFt');
+        final oat = _num(r, col, 'temperatureC');
+        if (weight == null || pa == null || oat == null) {
+          debugPrint('[Import] Skipping row without weight/altitude/temperature: $r');
+          continue;
+        }
         final hwTo = double.tryParse(_getCell(r, col, 'headwindTO%/kt') ?? '');
         final twTo = double.tryParse(_getCell(r, col, 'tailwindTO%/kt') ?? '');
         final hwLd = double.tryParse(_getCell(r, col, 'headwindLDG%/kt') ?? '');
@@ -190,13 +196,13 @@ class ImportExportService {
         final slLd = double.tryParse(_getCell(r, col, 'slopeLDG%/%') ?? '');
         pts.add(PerformancePoint(
           runwayType: rt,
-          weightKg: double.tryParse(_getCell(r, col, 'weightKg') ?? '') ?? 0.0,
+          weightKg: weight,
           pressureAltitudeFt: pa,
-          deltaIsaC: dIsa,
-          takeoffGroundRollM: double.tryParse(_getCell(r, col, 'takeoffGroundRollM') ?? '') ?? 0.0,
-          takeoffOver50M: double.tryParse(_getCell(r, col, 'takeoffOver50M') ?? '') ?? 0.0,
-          landingGroundRollM: double.tryParse(_getCell(r, col, 'landingGroundRollM') ?? '') ?? 0.0,
-          landingOver50M: double.tryParse(_getCell(r, col, 'landingOver50M') ?? '') ?? 0.0,
+          oatC: oat,
+          takeoffGroundRollM: _num(r, col, 'takeoffGroundRollM'),
+          takeoffOver50M: _num(r, col, 'takeoffOver50M'),
+          landingGroundRollM: _num(r, col, 'landingGroundRollM'),
+          landingOver50M: _num(r, col, 'landingOver50M'),
           headwindTakeoffPercentPerKt: hwTo,
           tailwindTakeoffPercentPerKt: twTo,
           headwindLandingPercentPerKt: hwLd,
@@ -225,6 +231,10 @@ class ImportExportService {
     if (idx == null || idx >= row.length) return null;
     return row[idx];
   }
+
+  /// Numeric cell, or null when the cell is absent or blank.
+  static double? _num(List<String> row, Map<String, int> col, String key) =>
+      double.tryParse((_getCell(row, col, key) ?? '').trim());
 
   static List<String> _parseCsvLine(String line) {
     final res = <String>[];

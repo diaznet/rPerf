@@ -121,11 +121,11 @@ class _ComputePageState extends State<ComputePage> {
     final hasGrass = a.hasRunwayType('grass');
     final chosenType = runwayType;
 
-    var interp = Interpolator.interpolate(a.points, chosenType, w, pa, dIsa);
+    var interp = Interpolator.interpolate(a.points, chosenType, w, pa, oat);
 
     bool appliedGrassPenalty = false;
     if (chosenType == 'grass' && !hasGrass) {
-      interp = Interpolator.interpolate(a.points, 'concrete', w, pa, dIsa);
+      interp = Interpolator.interpolate(a.points, 'concrete', w, pa, oat);
       appliedGrassPenalty = true;
     }
 
@@ -670,7 +670,7 @@ class _ComputePageState extends State<ComputePage> {
             ],
             const SizedBox(height: 16),
             Text(
-              'Tip: Enter points from POH Section 5 as a grid of Pressure Altitude (ft) vs Delta ISA (°C) at specific weights. '
+              'Tip: Enter points from POH Section 5 as a grid of Pressure Altitude (ft) vs OAT (°C) at specific weights. '
               'If grass data is not available, set a grass penalty in the Aircraft editor.',
               style: labelsStyle,
             ),

@@ -42,7 +42,7 @@ class Interpolator {
     String runwayType,
     double weightKg,
     double paFt,
-    double deltaIsaC,
+    double oatC,
   ) {
     final pts = points.where((p) => p.runwayType == runwayType).toList();
     if (pts.isEmpty) return InterpolatedResult.nan();
@@ -51,23 +51,23 @@ class Interpolator {
 
     // Check if outside data envelope
     final allAlts = pts.map((e) => e.pressureAltitudeFt).toSet().toList()..sort();
-    final allDeltas = pts.map((e) => e.deltaIsaC).toSet().toList()..sort();
+    final allDeltas = pts.map((e) => e.oatC).toSet().toList()..sort();
     final extrapolated = weightKg < weights.first || weightKg > weights.last ||
         paFt < allAlts.first || paFt > allAlts.last ||
-        deltaIsaC < allDeltas.first || deltaIsaC > allDeltas.last;
+        oatC < allDeltas.first || oatC > allDeltas.last;
 
     // Separate weight grids for takeoff and landing (they may differ)
-    final toWeights = pts.where((p) => p.takeoffGroundRollM != 0 || p.takeoffOver50M != 0)
+    final toWeights = pts.where((p) => (p.takeoffGroundRollM ?? 0) != 0 || (p.takeoffOver50M ?? 0) != 0)
         .map((e) => e.weightKg).toSet().toList()..sort();
-    final ldWeights = pts.where((p) => p.landingGroundRollM != 0 || p.landingOver50M != 0)
+    final ldWeights = pts.where((p) => (p.landingGroundRollM ?? 0) != 0 || (p.landingOver50M ?? 0) != 0)
         .map((e) => e.weightKg).toSet().toList()..sort();
 
     // Interpolate takeoff on its weight grid
     InterpolatedResult? toResult;
     if (toWeights.isNotEmpty) {
       final twb = _bracket(toWeights, weightKg);
-      final r0 = _bilinearAtWeight(pts, twb.lo, paFt, deltaIsaC);
-      final r1 = twb.lo == twb.hi ? r0 : _bilinearAtWeight(pts, twb.hi, paFt, deltaIsaC);
+      final r0 = _bilinearAtWeight(pts, twb.lo, paFt, oatC);
+      final r1 = twb.lo == twb.hi ? r0 : _bilinearAtWeight(pts, twb.hi, paFt, oatC);
       if (r0 != null || r1 != null) {
         if (r0 == null) { toResult = r1; }
         else if (r1 == null || twb.lo == twb.hi) { toResult = r0; }
@@ -82,8 +82,8 @@ class Interpolator {
     InterpolatedResult? ldResult;
     if (ldWeights.isNotEmpty) {
       final lwb = _bracket(ldWeights, weightKg);
-      final r0 = _bilinearAtWeight(pts, lwb.lo, paFt, deltaIsaC);
-      final r1 = lwb.lo == lwb.hi ? r0 : _bilinearAtWeight(pts, lwb.hi, paFt, deltaIsaC);
+      final r0 = _bilinearAtWeight(pts, lwb.lo, paFt, oatC);
+      final r1 = lwb.lo == lwb.hi ? r0 : _bilinearAtWeight(pts, lwb.hi, paFt, oatC);
       if (r0 != null || r1 != null) {
         if (r0 == null) { ldResult = r1; }
         else if (r1 == null || lwb.lo == lwb.hi) { ldResult = r0; }
@@ -117,8 +117,8 @@ class Interpolator {
     if (pool.isEmpty) return null;
 
     // Separate pools: takeoff data vs landing data
-    final toPool = pool.where((p) => p.takeoffGroundRollM != 0 || p.takeoffOver50M != 0).toList();
-    final ldPool = pool.where((p) => p.landingGroundRollM != 0 || p.landingOver50M != 0).toList();
+    final toPool = pool.where((p) => (p.takeoffGroundRollM ?? 0) != 0 || (p.takeoffOver50M ?? 0) != 0).toList();
+    final ldPool = pool.where((p) => (p.landingGroundRollM ?? 0) != 0 || (p.landingOver50M ?? 0) != 0).toList();
 
     // Interpolate takeoff using only points that have takeoff data
     InterpolatedResult? toResult;
@@ -176,7 +176,7 @@ class Interpolator {
     final atAlt = pool.where((p) => (p.pressureAltitudeFt - alt).abs() < 1e-6).toList();
     if (atAlt.isEmpty) return null;
 
-    final deltas = atAlt.map((e) => e.deltaIsaC).toSet().toList()..sort();
+    final deltas = atAlt.map((e) => e.oatC).toSet().toList()..sort();
     final db = _bracket(deltas, dIsa);
 
     final pLo = _find(atAlt, w, alt, db.lo);
@@ -192,8 +192,8 @@ class Interpolator {
 
   static InterpolatedResult _pointToResult(PerformancePoint p) =>
       InterpolatedResult(
-        toGround: p.takeoffGroundRollM, toOver50: p.takeoffOver50M,
-        ldGround: p.landingGroundRollM, ldOver50: p.landingOver50M,
+        toGround: p.takeoffGroundRollM ?? 0, toOver50: p.takeoffOver50M ?? 0,
+        ldGround: p.landingGroundRollM ?? 0, ldOver50: p.landingOver50M ?? 0,
         headwindTakeoffPercentPerKt: p.headwindTakeoffPercentPerKt,
         tailwindTakeoffPercentPerKt: p.tailwindTakeoffPercentPerKt,
         headwindLandingPercentPerKt: p.headwindLandingPercentPerKt,
@@ -204,10 +204,10 @@ class Interpolator {
 
   static InterpolatedResult _lerpPointResults(PerformancePoint p0, PerformancePoint p1, double t) {
     return InterpolatedResult(
-      toGround: _lerp(p0.takeoffGroundRollM, p1.takeoffGroundRollM, t),
-      toOver50: _lerp(p0.takeoffOver50M, p1.takeoffOver50M, t),
-      ldGround: _lerp(p0.landingGroundRollM, p1.landingGroundRollM, t),
-      ldOver50: _lerp(p0.landingOver50M, p1.landingOver50M, t),
+      toGround: _lerp(p0.takeoffGroundRollM ?? 0, p1.takeoffGroundRollM ?? 0, t),
+      toOver50: _lerp(p0.takeoffOver50M ?? 0, p1.takeoffOver50M ?? 0, t),
+      ldGround: _lerp(p0.landingGroundRollM ?? 0, p1.landingGroundRollM ?? 0, t),
+      ldOver50: _lerp(p0.landingOver50M ?? 0, p1.landingOver50M ?? 0, t),
       headwindTakeoffPercentPerKt: _lerpOpt(p0.headwindTakeoffPercentPerKt, p1.headwindTakeoffPercentPerKt, t),
       tailwindTakeoffPercentPerKt: _lerpOpt(p0.tailwindTakeoffPercentPerKt, p1.tailwindTakeoffPercentPerKt, t),
       headwindLandingPercentPerKt: _lerpOpt(p0.headwindLandingPercentPerKt, p1.headwindLandingPercentPerKt, t),
@@ -236,7 +236,7 @@ class Interpolator {
     for (final p in list) {
       if ((p.weightKg - w).abs() < 1e-6 &&
           (p.pressureAltitudeFt - a).abs() < 1e-6 &&
-          (p.deltaIsaC - d).abs() < 1e-6) {
+          (p.oatC - d).abs() < 1e-6) {
         return p;
       }
     }
