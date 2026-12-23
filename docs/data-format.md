@@ -81,12 +81,14 @@ The interpolation engine performs trilinear interpolation across **weight × pre
 
 ### All 4 distances, concrete + grass (sample-evss.csv)
 
+The POH has one table per ISA deviation (ISA−20 … ISA+20), each printing its own OAT per altitude. Every row carries the OAT printed for its altitude (ISA−20: −5 °C at 0 ft, −11 °C at 2000 ft as printed, −12.9 °C at 4000 ft…), never the sea-level value of the column. Landing uses the flaps I (30°) tables, the longer ones.
+
 ```csv
 aircraftId,registration,name,mtowKg,grassPenaltyPercentIfNoGrassData,runwayType,weightKg,pressureAltitudeFt,temperatureC,takeoffGroundRollM,takeoffOver50M,landingGroundRollM,landingOver50M,headwindTO%/kt,tailwindTO%/kt,headwindLDG%/kt,tailwindLDG%/kt,slopeTO%/%,slopeLDG%/%
-sample-evss,F-RPRF,Evektor Sporstar RTC,600.0,0.0,concrete,600.0,0.0,-5.0,111.0,316.0,157.0,398.0,0.0,4.0,0.0,4.5,8.0,8.0
-sample-evss,F-RPRF,Evektor Sporstar RTC,600.0,0.0,concrete,600.0,2000.0,-5.0,124.0,355.0,167.0,422.0,0.0,4.0,0.0,4.5,8.0,8.0
-sample-evss,F-RPRF,Evektor Sporstar RTC,600.0,0.0,grass,600.0,0.0,-5.0,173.0,390.0,203.0,444.0,0.0,4.0,0.0,4.5,8.0,8.0
-sample-evss,F-RPRF,Evektor Sporstar RTC,600.0,0.0,concrete,600.0,0.0,15.0,128.0,365.0,169.0,428.0,0.0,4.0,0.0,4.5,8.0,8.0
+sample-evss,F-RPRF,Evektor SportStar RTC,600,,concrete,600,0,-5,111,316,157,398,,4,,4.5,8,8
+sample-evss,F-RPRF,Evektor SportStar RTC,600,,concrete,600,2000,-11,124,355,167,422,,4,,4.5,8,8
+sample-evss,F-RPRF,Evektor SportStar RTC,600,,grass,600,0,-5,173,390,203,444,,4,,4.5,8,8
+sample-evss,F-RPRF,Evektor SportStar RTC,600,,concrete,600,10000,15.2,271,773,246,623,,4,,4.5,8,8
 ```
 
 ### Partial distances, multi-weight (sample-dr40.csv)
@@ -95,9 +97,9 @@ Only takeoff and landing over 50 populated:
 
 ```csv
 aircraftId,registration,name,mtowKg,grassPenaltyPercentIfNoGrassData,runwayType,weightKg,pressureAltitudeFt,temperatureC,takeoffGroundRollM,takeoffOver50M,landingGroundRollM,landingOver50M,headwindTO%/kt,tailwindTO%/kt,headwindLDG%/kt,tailwindLDG%/kt,slopeTO%/%,slopeLDG%/%
-sample-dr40,F-DR40,DR400 140b,1000,15,concrete,800,0,-20,,298,,400,2.1,5,2.1,5,,
-sample-dr40,F-DR40,DR400 140b,1000,15,concrete,900,0,-20,,370,,437,2.1,5,2.1,5,,
-sample-dr40,F-DR40,DR400 140b,1000,15,concrete,1000,0,-20,,465,,475,2.1,5,2.1,5,,
+sample-dr40,F-DR40,DR400 140b,1000,15,concrete,800,4000,-20,,385,,427,1.8,5,1.8,5,,
+sample-dr40,F-DR40,DR400 140b,1000,15,concrete,900,4000,-20,,492,,468,1.8,5,1.8,5,,
+sample-dr40,F-DR40,DR400 140b,1000,15,concrete,1000,4000,-20,,625,,509,1.8,5,1.8,5,,
 ```
 
 ### Per-point correction factors (sample-da20.csv)
@@ -106,9 +108,9 @@ Different wind corrections at different altitudes/weights:
 
 ```csv
 aircraftId,registration,name,mtowKg,grassPenaltyPercentIfNoGrassData,runwayType,weightKg,pressureAltitudeFt,temperatureC,takeoffGroundRollM,takeoffOver50M,landingGroundRollM,landingOver50M,headwindTO%/kt,tailwindTO%/kt,headwindLDG%/kt,tailwindLDG%/kt,slopeTO%/%,slopeLDG%/%
-sample-da20,F-DA20,DA20 C1,800,15,concrete,800,0,15,331,424,201,415,2.41,2.83,0,0,,
-sample-da20,F-DA20,DA20 C1,800,15,concrete,800,2000,15,399,512,214,432,2.48,2.69,0,0,,
-sample-da20,F-DA20,DA20 C1,800,15,concrete,800,4000,15,478,628,227,450,2.39,2.53,0,0,,
+sample-da20,F-DA20,DA20-C1,800,15,concrete,800,0,15,394,507,202,415,2.51,3.64,,4,,
+sample-da20,F-DA20,DA20-C1,800,15,concrete,800,2000,15,470,611,,,2.05,3.41,,4,,
+sample-da20,F-DA20,DA20-C1,800,15,concrete,800,4000,15,560,750,,,2,3.29,,4,,
 ```
 
 ## Sample Files
@@ -119,4 +121,4 @@ Available in `plane_samples/` and loadable from the app via Import → Sample ai
 |------|----------|---------|-----------|--------------|
 | `sample-evss.csv` | Evektor SportStar RTC | 600 | All 4 | concrete + grass |
 | `sample-dr40.csv` | DR400 140b | 800, 900, 1000 | TO over 50 + LDG over 50 | concrete |
-| `sample-da20.csv` | Diamond DA-20 | 600, 640, 700, 740, 800 | TO ground roll + TO over 50 + LDG (partial) | concrete |
+| `sample-da20.csv` | Diamond DA-20 | 600 to 800 every 20 | TO ground roll + TO over 50 + LDG (800 kg, standard temperature) | concrete |
