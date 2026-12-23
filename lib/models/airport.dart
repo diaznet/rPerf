@@ -94,6 +94,15 @@ class Runway {
 
   String get displayName => '$leIdent / $heIdent';
 
+  /// rPerf runway type for this OpenAIP surface: paved → 'concrete', unpaved → 'grass' (the only
+  /// unpaved data rPerf has, and longer than concrete). Null when it can't be told (unknown, mixed,
+  /// water, ice, snow): the pilot's choice stays.
+  String? get rPerfRunwayType => switch (surface) {
+        'Asphalt' || 'Concrete' => 'concrete',
+        'Grass' || 'Sand' || 'Gravel' || 'Soil' => 'grass',
+        _ => null,
+      };
+
   Map<String, dynamic> toJson() => {
     'airportIcao': airportIcao,
     'leIdent': leIdent,

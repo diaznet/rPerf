@@ -1,15 +1,29 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rperf/services/airport_service.dart';
 
-Map<String, dynamic> rwy(String designator, double heading, {Map<String, dynamic>? declared}) => {
+Map<String, dynamic> rwy(String designator, double heading, {Map<String, dynamic>? declared, int surface = 2}) => {
   'designator': designator,
   'trueHeading': heading,
   'dimension': {'length': {'value': 1000, 'unit': 0}, 'width': {'value': 30, 'unit': 0}},
-  'surface': {'mainComposite': 2},
+  'surface': {'mainComposite': surface},
   'declaredDistance': ?declared,
 };
 
 void main() {
+  test('the runway surface sets the runway type: unpaved counts as grass, unknown leaves the choice', () {
+    String? typeFor(int code) =>
+        AirportService.parseRunways({'runways': [rwy('09', 90, surface: code), rwy('27', 270, surface: code)]}, 'TEST')
+            .single.rPerfRunwayType;
+    expect(typeFor(2), 'concrete'); // asphalt
+    expect(typeFor(3), 'concrete');
+    expect(typeFor(1), 'grass');
+    expect(typeFor(6), 'grass'); // gravel: grass data errs long compared with concrete
+    expect(typeFor(9), 'grass'); // soil
+    expect(typeFor(0), isNull); // unknown
+    expect(typeFor(10), isNull); // mixed
+    expect(typeFor(8), isNull); // snow
+  });
+
   test('published declared distances are used as-is, feet converted to meters', () {
     final r = AirportService.parseRunways({
       'runways': [

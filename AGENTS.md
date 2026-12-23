@@ -67,7 +67,8 @@ lib/
                    runway_visualization, wind_arrow
 assets/images/     app logo (launcher icon source) and splash image
 plane_samples/     bundled sample aircraft CSVs (DA20, DR400, SportStar), importable from the app
-test/              unit tests (interpolation envelope, performance/runway checks, airport parsing, aircraft, runway diagram) + widget smoke test
+test/              unit tests (interpolation envelope, performance/runway checks, airport parsing, aircraft, runway diagram),
+                   compute page widget test (Hive in a temp folder, cached airport), widget smoke test
 ```
 
 Data flow: pages → services → Hive boxes. Navigation is imperative `Navigator.push` between three pages (list → edit, list → compute).
@@ -75,7 +76,7 @@ Data flow: pages → services → Hive boxes. Navigation is imperative `Navigato
 Pages:
 - **Aircraft list** (home): tap an aircraft → calculator; long-press → bottom sheet (Edit, Duplicate, Export (share), Delete); FAB creates an aircraft and opens the editor. App bar: Import (CSV file or a bundled sample), Export (share/save all), Settings menu (OpenAIP API key, Flush airport cache, About).
 - **Aircraft edit**: metadata, correction factors, and the list of performance points (add/edit via the `PerformancePointEditor` dialog).
-- **Compute**: condition inputs, margin slider, results, then the airport section. Typing an ICAO code suggests cached airports; 4 characters fetch it from OpenAIP; without an API key a SnackBar offers "Go to Settings". Selecting a runway direction fills elevation and TORA/TODA/LDA (editable).
+- **Compute**: condition inputs, margin slider, results, then the airport section. Typing an ICAO code suggests cached airports; 4 characters fetch it from OpenAIP; without an API key a SnackBar offers "Go to Settings". Selecting an airport fills the elevation, picks its first runway and sets Concrete/Grass from that runway's surface (unpaved → Grass; unknown, mixed, water, ice or snow → unchanged). The runway direction is never pre-selected ("Choose"): the wrong end would turn a tailwind into a headwind credit. Choosing it fills TORA/TODA/LDA (editable).
 
 Widgets: `StepperField` (text field with −/+ buttons, step/min/max/precision), `LabeledTextField` (labelled `TextField`), `PerformancePointEditor` (dialog form for one point), `PerformanceGauge` (circular required-vs-available gauge), `RunwayVisualization` (`CustomPaint` runway diagram), `WindArrow` (wind rose with headwind/crosswind).
 

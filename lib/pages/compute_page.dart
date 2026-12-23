@@ -183,6 +183,12 @@ class _ComputePageState extends State<ComputePage> {
     return _useLeDirection! ? _selectedRunway!.le : _selectedRunway!.he;
   }
 
+  /// Sets Concrete/Grass from the selected runway's OpenAIP surface, when it is known.
+  void _applyRunwaySurface() {
+    final t = _selectedRunway?.rPerfRunwayType;
+    if (t != null) runwayType = t;
+  }
+
   /// With a wind direction and a runway, the wind field is the total wind speed and the
   /// correction uses its runway component; otherwise the field is the signed headwind itself.
   bool get _windFromDirection => double.tryParse(windDirCtrl.text.trim()) != null && _runwayHeading != null;
@@ -294,6 +300,7 @@ class _ComputePageState extends State<ComputePage> {
       _runways = runways;
       _selectedRunway = runways.isNotEmpty ? runways.first : null;
       _useLeDirection = null;
+      _applyRunwaySurface();
       icaoCtrl.text = airport.icao;
     });
     fieldElevCtrl.text = airport.elevationFt.toStringAsFixed(0);
@@ -411,6 +418,7 @@ class _ComputePageState extends State<ComputePage> {
                 SizedBox(
                   width: 248,
                   child: DropdownButtonFormField<String>(
+                    key: ValueKey('surface-$runwayType'), // follows the runway's surface when one is selected
                     initialValue: runwayType,
                     items: const [
                       DropdownMenuItem(value: 'concrete', child: Text('Concrete')),
@@ -514,7 +522,7 @@ class _ComputePageState extends State<ComputePage> {
                         )).toList(),
                         onChanged: (idx) {
                           if (idx != null) {
-                            setState(() { _selectedRunway = _runways[idx]; _useLeDirection = null; });
+                            setState(() { _selectedRunway = _runways[idx]; _useLeDirection = null; _applyRunwaySurface(); });
                             _fillDeclaredDistances();
                             _compute(); // runway heading changes the wind component
                           }
