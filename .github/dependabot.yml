@@ -1,0 +1,30 @@
+# Monthly, one grouped PR per ecosystem. Each PR runs dev.yml (analyze, test, build) before merging.
+#
+# - pub: minor and patch updates only. Major versions change APIs (file_picker 12/13 did) and are
+#   done by hand, with a test on a phone. Security updates still arrive for any version.
+# - Gradle is deliberately left out: Gradle, AGP and Kotlin must match what the pinned Flutter
+#   version expects (Flutter's template and migrator set them), and changing them changes the APK
+#   that an F-Droid reproducible build must match. Update them with Flutter, by hand.
+# - Flutter itself is pinned in the workflows (FLUTTER_VERSION) and is not tracked by Dependabot.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      pub:
+        patterns:
+          - "*"

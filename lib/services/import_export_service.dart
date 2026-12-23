@@ -44,14 +44,14 @@ class ImportExportService {
   // ── Import ──
 
   static Future<void> importFromFilePicker() async {
-    final result = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['csv'],
     );
-    if (result == null || result.files.isEmpty) return;
+    if (picked == null) return;
 
-    final file = File(result.files.single.path!);
-    final text = await file.readAsString();
+    // Read through the picker, not a file path: on Android the pick can be a content:// URI with no path
+    final text = utf8.decode(await picked.readAsBytes()); // throws on invalid UTF-8, as File.readAsString did
     await _importCsvText(text);
   }
 

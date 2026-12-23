@@ -33,6 +33,7 @@ flutter build ios --release        # iOS release
 CI (Flutter pinned to 3.50.3 in both, Java 21):
 - `.github/workflows/dev.yml`: on push to `dev**` and PRs to `main`: analyze, test, debug-key-signed APK artifact named `<version>-dev.<run>`.
 - `.github/workflows/release.yml`: on tag `v*`: require the signing secrets, check the tag against `pubspec.yaml` and the changelog, analyze, test, build unsigned, sign, verify, publish `rperf-vX.Y.Z.apk` to GitHub Releases.
+- `.github/dependabot.yml`: monthly grouped PRs for GitHub Actions and pub (minor/patch only). Gradle/AGP/Kotlin and Flutter are updated by hand, together (reasons in the file).
 
 ## Release and signing
 
