@@ -17,23 +17,24 @@ void main() {
 
   group('inside the envelope', () {
     test('a grid point returns the table value exactly', () {
-      expect(to50(dr40, 900, 0, -20).meters, 370);
+      expect(to50(dr40, 900, 2000, -20).meters, 421);
     });
 
     test('interpolates along each axis', () {
-      expect(to50(dr40, 850, 0, -20).meters, closeTo(334, 1e-9));     // weight: 298..370
-      expect(to50(dr40, 900, 1000, -20).meters, closeTo(395.5, 1e-9)); // altitude: 370..421
-      expect(to50(dr40, 800, 2000, -17.5).meters, closeTo(340, 1e-9)); // OAT: 333..347
+      expect(to50(dr40, 850, 2000, -20).meters, closeTo(377, 1e-9));  // weight: 333..421
+      expect(to50(dr40, 900, 1000, 10).meters, closeTo(487, 1e-9));   // altitude: 441..533
+      expect(to50(dr40, 800, 2000, -19).meters, closeTo(336, 1e-9));  // OAT: 333..339
     });
 
     test('interpolates across all three axes at once', () {
-      // w800: alt0 298, alt2000 340 -> 319; w900: alt0 370, alt2000 431.5 -> 400.75
-      expect(to50(dr40, 850, 1000, -17.5).meters, closeTo(359.875, 1e-9));
+      // w800: alt0 (347+351)/2 = 349, alt2000 (419+425)/2 = 422 -> 385.5
+      // w900: alt0 (441+448)/2 = 444.5, alt2000 (533+540)/2 = 536.5 -> 490.5
+      expect(to50(dr40, 850, 1000, 11).meters, closeTo(438, 1e-9));
     });
 
     test('the envelope edges themselves are inside', () {
-      expect(to50(dr40, 1000, 8000, 40).ok, isTrue);
-      expect(to50(dr40, 800, 0, -20).ok, isTrue);
+      expect(to50(dr40, 1000, 8000, 14).ok, isTrue); // the chart's last value at 8000 ft, 1000 kg
+      expect(to50(dr40, 800, 0, 4).ok, isTrue);      // colder at 0 ft is below the lowest guide line
     });
   });
 
@@ -58,9 +59,9 @@ void main() {
       expect(atEdge.notes, isEmpty);
     }
 
-    test('weight', () => expectLowest(to50(dr40, 750, 0, 15), to50(dr40, 800, 0, 15), 'Weight'));
+    test('weight', () => expectLowest(to50(dr40, 750, 2000, 10), to50(dr40, 800, 2000, 10), 'Weight'));
     test('negative pressure altitude (high QNH at sea level)',
-        () => expectLowest(to50(dr40, 900, -500, 15), to50(dr40, 900, 0, 15), 'Pressure altitude'));
+        () => expectLowest(to50(dr40, 900, -500, 10), to50(dr40, 900, 0, 10), 'Pressure altitude'));
     test('OAT', () => expectLowest(to50(dr40, 900, 2000, -25), to50(dr40, 900, 2000, -20), 'OAT'));
   });
 
@@ -74,13 +75,14 @@ void main() {
     });
 
     test('over 50 ft is refused where the chart leaves its frame, never read as ~1000 m', () {
-      // was 1008 m for an 853 m ground roll
+      // was 1008 m for an 854 m ground roll
       expect(to50(da20, 800, 6000, 40).ok, isFalse);
-      expect(Interpolator.distance(da20.points, 'concrete', DistanceKind.takeoffGroundRoll, 800, 6000, 40).meters, 853);
+      expect(Interpolator.distance(da20.points, 'concrete', DistanceKind.takeoffGroundRoll, 800, 6000, 40).meters, 854);
     });
 
-    test('no takeoff tailwind factor until the POH value is entered', () {
-      expect(da20.points.every((p) => p.tailwindTakeoffPercentPerKt == null), isTrue);
+    test('every takeoff point has a tailwind factor from the chart, none is 0 (not set)', () {
+      final to = da20.points.where((p) => p.takeoffGroundRollM != null);
+      expect(to.every((p) => (p.tailwindTakeoffPercentPerKt ?? 0) > 0), isTrue);
     });
   });
 
@@ -127,8 +129,8 @@ void main() {
           contains(startsWith('Weight')));
     });
 
-    test('per-point correction factors are interpolated with the distance', () {
-      final r = to50(dr40, 900, 0, -20);
+    test('per-point correction factors come with the distance', () {
+      final r = to50(dr40, 900, 2000, -20);
       expect(r.headwindPercentPerKt, 1.8);
       expect(r.tailwindPercentPerKt, 5);
     });

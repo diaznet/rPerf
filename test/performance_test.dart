@@ -12,26 +12,26 @@ import 'package:rperf/services/performance.dart';
 Aircraft sample(String file) => ImportExportService.parseCsv(File('plane_samples/$file').readAsStringSync()).single;
 
 void main() {
-  final dr40 = sample('sample-dr40.csv'); // TO over 50 ft at 900 kg / 0 ft / -20 °C = 370 m; HW 1.8 %/kt, TW 5 %/kt
+  final dr40 = sample('sample-dr40.csv'); // TO over 50 ft at 900 kg / 2000 ft / -20 °C = 421 m; HW 1.8 %/kt, TW 5 %/kt
   final evss = sample('sample-evss.csv');
 
   PhaseResult phase(Aircraft a, {String runway = 'concrete', DistanceKind kind = DistanceKind.takeoffOver50, double headwind = 0}) =>
       Performance.phase(
         aircraft: a, runwayType: runway, kind: kind,
-        weightKg: a == dr40 ? 900 : 600, paFt: 0, oatC: a == dr40 ? -20 : 15,
+        weightKg: a == dr40 ? 900 : 600, paFt: a == dr40 ? 2000 : 0, oatC: a == dr40 ? -20 : 15,
         headwindKts: headwind, slopePercent: 0,
       );
 
   group('wind', () {
     test('headwind shortens and tailwind lengthens the distance', () {
-      expect(phase(dr40).meters, closeTo(370, 1e-9));
-      expect(phase(dr40, headwind: 10).meters, closeTo(370 * (1 - 0.18), 1e-9));
-      expect(phase(dr40, headwind: -10).meters, closeTo(370 * 1.5, 1e-9));
+      expect(phase(dr40).meters, closeTo(421, 1e-9));
+      expect(phase(dr40, headwind: 10).meters, closeTo(421 * (1 - 0.18), 1e-9));
+      expect(phase(dr40, headwind: -10).meters, closeTo(421 * 1.5, 1e-9));
     });
 
     test('headwind credit stops at 20 kt, with a note', () {
       final r = phase(dr40, headwind: 30);
-      expect(r.meters, closeTo(370 * (1 - 0.018 * 20), 1e-9));
+      expect(r.meters, closeTo(421 * (1 - 0.018 * 20), 1e-9));
       expect(r.notes, contains(contains('credit limited to 20 kt')));
       expect(phase(dr40, headwind: 20).notes, isEmpty);
     });
@@ -64,7 +64,7 @@ void main() {
     test('without grass data, concrete data plus the grass penalty is used', () {
       final r = phase(dr40, runway: 'grass');
       expect(r.grassFallback, isTrue);
-      expect(r.meters, closeTo(370 * 1.15, 1e-9));
+      expect(r.meters, closeTo(421 * 1.15, 1e-9));
     });
 
     test('grass data is used directly when the POH has it', () {
@@ -125,11 +125,11 @@ void main() {
   });
 
   group('runway checks', () {
-    final ok = phase(dr40); // 370 m
+    final ok = phase(dr40); // 421 m
 
     test('compares the distance plus margin with the declared distance', () {
       final c = Performance.check('TODA', ok, 400, 1.2);
-      expect(c.requiredM, closeTo(444, 1e-9));
+      expect(c.requiredM, closeTo(505.2, 1e-9));
       expect(c.fits, isFalse);
     });
 
