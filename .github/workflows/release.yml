@@ -117,9 +117,10 @@ jobs:
           OUT=$("$APKSIGNER" verify --print-certs "rperf-${{ github.ref_name }}.apk" 2>&1) \
             || { echo "$OUT"; echo "::error::apksigner verify failed"; exit 1; }
           echo "$OUT"
-          # The signer label varies between build-tools versions ("Signer #1", "Signer (minSdkVersion=…)"),
-          # so take every certificate digest line, and require at least one and all equal to our key.
-          CERTS=$(echo "$OUT" | sed -n 's/^Signer.*certificate SHA-256 digest: *//p' | tr -d '\r' | sort -u)
+          # The signer label varies between build-tools versions ("Signer #1" in 36, "V3.0 Signer:" in 37,
+          # "Signer (minSdkVersion=…)"), so take every certificate digest line whatever its label, and
+          # require at least one and all equal to our key. ("public key SHA-256 digest" lines don't match.)
+          CERTS=$(echo "$OUT" | sed -n 's/^.*certificate SHA-256 digest: *//p' | tr -d '\r' | sort -u)
           [ -n "$CERTS" ] && [ "$CERTS" = "$RELEASE_CERT_SHA256" ] || { echo "::error::Signed with certificate(s) [${CERTS//$'\n'/, }], expected only the rPerf release key $RELEASE_CERT_SHA256"; exit 1; }
           echo "OK: signed with the rPerf release key."
 
