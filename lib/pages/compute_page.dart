@@ -48,7 +48,9 @@ class _ComputePageState extends State<ComputePage> {
   Airport? _selectedAirport;
   List<Runway> _runways = [];
   Runway? _selectedRunway;
-  bool _useLeDirection = true;
+  // Runway direction: true = LE end, false = HE end, null = not chosen yet. Never pre-selected: the
+  // wrong end turns a tailwind into a headwind credit and shows the wrong declared distances.
+  bool? _useLeDirection;
   bool _fetchingAirport = false;
 
   // Editable declared distances
@@ -177,8 +179,8 @@ class _ComputePageState extends State<ComputePage> {
       Performance.check('LDA', _phase(DistanceKind.landingOver50), _declared(ldaCtrl), _marginFactor);
 
   RunwayDirection? get _activeDirection {
-    if (_selectedRunway == null) return null;
-    return _useLeDirection ? _selectedRunway!.le : _selectedRunway!.he;
+    if (_selectedRunway == null || _useLeDirection == null) return null;
+    return _useLeDirection! ? _selectedRunway!.le : _selectedRunway!.he;
   }
 
   /// With a wind direction and a runway, the wind field is the total wind speed and the
@@ -291,7 +293,7 @@ class _ComputePageState extends State<ComputePage> {
       _icaoSuggestions = [];
       _runways = runways;
       _selectedRunway = runways.isNotEmpty ? runways.first : null;
-      _useLeDirection = true;
+      _useLeDirection = null;
       icaoCtrl.text = airport.icao;
     });
     fieldElevCtrl.text = airport.elevationFt.toStringAsFixed(0);
@@ -512,7 +514,7 @@ class _ComputePageState extends State<ComputePage> {
                         )).toList(),
                         onChanged: (idx) {
                           if (idx != null) {
-                            setState(() { _selectedRunway = _runways[idx]; _useLeDirection = true; });
+                            setState(() { _selectedRunway = _runways[idx]; _useLeDirection = null; });
                             _fillDeclaredDistances();
                             _compute(); // runway heading changes the wind component
                           }
@@ -524,7 +526,9 @@ class _ComputePageState extends State<ComputePage> {
                     SizedBox(
                       width: 160,
                       child: DropdownButtonFormField<bool>(
+                        key: ValueKey('direction-${_runways.indexOf(_selectedRunway!)}-$_useLeDirection'),
                         initialValue: _useLeDirection,
+                        hint: const Text('Choose'),
                         items: [
                           DropdownMenuItem(value: true, child: Text('RWY ${_selectedRunway!.leIdent}')),
                           DropdownMenuItem(value: false, child: Text('RWY ${_selectedRunway!.heIdent}')),
@@ -771,7 +775,7 @@ class _ComputePageState extends State<ComputePage> {
     availableM: c.ok ? c.availableM : null,
     availableLabel: c.label,
     operationLabel: operation,
-    distFromLeft: _useLeDirection,
+    distFromLeft: _useLeDirection!,
     distanceM: c.ok ? c.requiredM : null,
     unavailable: !c.ok,
   );
