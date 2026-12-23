@@ -35,15 +35,19 @@ class _AircraftEditPageState extends State<AircraftEditPage> {
     regCtrl = TextEditingController(text: a.registration);
     nameCtrl = TextEditingController(text: a.name);
     mtowCtrl = TextEditingController(text: a.mtowKg.toString());
-    grassPenaltyCtrl = TextEditingController(text: (a.grassPenaltyPercentIfNoGrassData ?? 0).toString());
+    // Unset values show as empty, not 0: saving a shown 0 would mean "no penalty" / "no correction"
+    grassPenaltyCtrl = TextEditingController(text: _shown(a.grassPenaltyPercentIfNoGrassData));
 
-    hwToCtrl = TextEditingController(text: a.correctionFactors.headwindTakeoffPercentPerKt.toString());
-    twToCtrl = TextEditingController(text: a.correctionFactors.tailwindTakeoffPercentPerKt.toString());
-    hwLdCtrl = TextEditingController(text: a.correctionFactors.headwindLandingPercentPerKt.toString());
-    twLdCtrl = TextEditingController(text: a.correctionFactors.tailwindLandingPercentPerKt.toString());
-    slopeToCtrl = TextEditingController(text: a.correctionFactors.slopeTakeoffPercentPerPercent.toString());
-    slopeLdCtrl = TextEditingController(text: a.correctionFactors.slopeLandingPercentPerPercent.toString());
+    hwToCtrl = TextEditingController(text: _shown(a.correctionFactors.headwindTakeoffPercentPerKt));
+    twToCtrl = TextEditingController(text: _shown(a.correctionFactors.tailwindTakeoffPercentPerKt));
+    hwLdCtrl = TextEditingController(text: _shown(a.correctionFactors.headwindLandingPercentPerKt));
+    twLdCtrl = TextEditingController(text: _shown(a.correctionFactors.tailwindLandingPercentPerKt));
+    slopeToCtrl = TextEditingController(text: _shown(a.correctionFactors.slopeTakeoffPercentPerPercent));
+    slopeLdCtrl = TextEditingController(text: _shown(a.correctionFactors.slopeLandingPercentPerPercent));
   }
+
+  /// Text for a penalty or correction field: empty when not set (null or 0).
+  static String _shown(double? v) => (v == null || v == 0) ? '' : v.toString();
 
   @override
   void dispose() {
@@ -117,6 +121,11 @@ class _AircraftEditPageState extends State<AircraftEditPage> {
                 LabeledTextField(label: 'Grass Penalty % (if no grass data)', controller: grassPenaltyCtrl, keyboardType: TextInputType.number),
                 const SizedBox(height: 12),
                 const Text('Correction Factors (percent per unit)', style: TextStyle(fontWeight: FontWeight.bold)),
+                const Text(
+                  'From the POH. Empty or 0 = not set: a tailwind, an uphill takeoff, a downhill landing '
+                  'or grass without grass data then gives an error instead of a distance.',
+                  style: TextStyle(fontSize: 12),
+                ),
                 const SizedBox(height: 4),
                 Row(children: [
                   Expanded(child: LabeledTextField(label: 'Headwind TO %/kt', controller: hwToCtrl, keyboardType: TextInputType.number)),

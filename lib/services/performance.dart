@@ -50,7 +50,8 @@ class Performance {
     final grassFallback = runwayType == 'grass' && !Interpolator.hasData(aircraft.points, 'grass', kind);
     if (grassFallback) {
       final pct = aircraft.grassPenaltyPercentIfNoGrassData;
-      if (pct == null) {
+      // 0 counts as not set: grass never shortens a distance, and old profiles wrote 0 for "empty"
+      if (pct == null || pct <= 0) {
         return PhaseResult.failure('No grass ${kind.label} data and no grass penalty set for this aircraft', noPohData: true);
       }
       surface = 'concrete';
@@ -67,13 +68,31 @@ class Performance {
     }
 
     final cf = aircraft.correctionFactors;
+    final headwindFactor = r.headwindPercentPerKt ?? (kind.isTakeoff ? cf.headwindTakeoffPercentPerKt : cf.headwindLandingPercentPerKt);
+    final tailwindFactor = r.tailwindPercentPerKt ?? (kind.isTakeoff ? cf.tailwindTakeoffPercentPerKt : cf.tailwindLandingPercentPerKt);
+    final slopeFactor = r.slopePercentPerPercent ?? (kind.isTakeoff ? cf.slopeTakeoffPercentPerPercent : cf.slopeLandingPercentPerPercent);
+    final phaseName = kind.isTakeoff ? 'takeoff' : 'landing';
+
+    // A correction that lengthens the distance must be set: a tailwind, an uphill takeoff or a downhill
+    // landing never makes a distance shorter, so a factor of 0 (or missing) is "not set" and the result
+    // would err short. A missing headwind or favourable-slope factor only loses a credit: that is allowed.
+    if (headwindKts < 0 && tailwindFactor <= 0) {
+      return PhaseResult.failure('Tailwind ${(-headwindKts).toStringAsFixed(0)} kt but no tailwind correction set '
+          'for $phaseName: enter the POH value (%/kt) in the aircraft profile');
+    }
+    final slopeLengthens = kind.isTakeoff ? slopePercent > 0 : slopePercent < 0;
+    if (slopeLengthens && slopeFactor <= 0) {
+      return PhaseResult.failure('${kind.isTakeoff ? 'Uphill takeoff' : 'Downhill landing'} but no slope correction set '
+          'for $phaseName: enter the POH value (%/%) in the aircraft profile');
+    }
+
     final corrected = Calc.applyCorrections(
       base: r.meters!,
       windKts: headwindKts,
       slopePercent: slopePercent,
-      headwindPercentPerKt: r.headwindPercentPerKt ?? (kind.isTakeoff ? cf.headwindTakeoffPercentPerKt : cf.headwindLandingPercentPerKt),
-      tailwindPercentPerKt: r.tailwindPercentPerKt ?? (kind.isTakeoff ? cf.tailwindTakeoffPercentPerKt : cf.tailwindLandingPercentPerKt),
-      slopePercentPerPercent: r.slopePercentPerPercent ?? (kind.isTakeoff ? cf.slopeTakeoffPercentPerPercent : cf.slopeLandingPercentPerPercent),
+      headwindPercentPerKt: headwindFactor,
+      tailwindPercentPerKt: tailwindFactor,
+      slopePercentPerPercent: slopeFactor,
       isTakeoff: kind.isTakeoff,
     );
     return PhaseResult.value(corrected * penalty, grassFallback: grassFallback);

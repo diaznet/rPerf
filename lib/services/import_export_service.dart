@@ -105,13 +105,16 @@ class ImportExportService {
     a.id, a.registration, a.name, a.mtowKg.toString(),
     (a.grassPenaltyPercentIfNoGrassData ?? '').toString(),
     '', '', '', '', '', '', '', '',
-    a.correctionFactors.headwindTakeoffPercentPerKt.toString(),
-    a.correctionFactors.tailwindTakeoffPercentPerKt.toString(),
-    a.correctionFactors.headwindLandingPercentPerKt.toString(),
-    a.correctionFactors.tailwindLandingPercentPerKt.toString(),
-    a.correctionFactors.slopeTakeoffPercentPerPercent.toString(),
-    a.correctionFactors.slopeLandingPercentPerPercent.toString(),
+    _factorCell(a.correctionFactors.headwindTakeoffPercentPerKt),
+    _factorCell(a.correctionFactors.tailwindTakeoffPercentPerKt),
+    _factorCell(a.correctionFactors.headwindLandingPercentPerKt),
+    _factorCell(a.correctionFactors.tailwindLandingPercentPerKt),
+    _factorCell(a.correctionFactors.slopeTakeoffPercentPerPercent),
+    _factorCell(a.correctionFactors.slopeLandingPercentPerPercent),
   ];
+
+  /// A correction factor of 0 means "not set" (see Performance.phase): export it as an empty cell.
+  static String _factorCell(double? v) => (v == null || v == 0) ? '' : v.toString();
 
   static List<String> _csvRowForPoint(Aircraft a, PerformancePoint p) {
     return [
@@ -121,12 +124,12 @@ class ImportExportService {
       p.oatC.toString(),
       (p.takeoffGroundRollM ?? '').toString(), (p.takeoffOver50M ?? '').toString(),
       (p.landingGroundRollM ?? '').toString(), (p.landingOver50M ?? '').toString(),
-      (p.headwindTakeoffPercentPerKt ?? a.correctionFactors.headwindTakeoffPercentPerKt).toString(),
-      (p.tailwindTakeoffPercentPerKt ?? a.correctionFactors.tailwindTakeoffPercentPerKt).toString(),
-      (p.headwindLandingPercentPerKt ?? a.correctionFactors.headwindLandingPercentPerKt).toString(),
-      (p.tailwindLandingPercentPerKt ?? a.correctionFactors.tailwindLandingPercentPerKt).toString(),
-      (p.slopeTakeoffPercentPerPercent ?? a.correctionFactors.slopeTakeoffPercentPerPercent).toString(),
-      (p.slopeLandingPercentPerPercent ?? a.correctionFactors.slopeLandingPercentPerPercent).toString(),
+      _factorCell(p.headwindTakeoffPercentPerKt ?? a.correctionFactors.headwindTakeoffPercentPerKt),
+      _factorCell(p.tailwindTakeoffPercentPerKt ?? a.correctionFactors.tailwindTakeoffPercentPerKt),
+      _factorCell(p.headwindLandingPercentPerKt ?? a.correctionFactors.headwindLandingPercentPerKt),
+      _factorCell(p.tailwindLandingPercentPerKt ?? a.correctionFactors.tailwindLandingPercentPerKt),
+      _factorCell(p.slopeTakeoffPercentPerPercent ?? a.correctionFactors.slopeTakeoffPercentPerPercent),
+      _factorCell(p.slopeLandingPercentPerPercent ?? a.correctionFactors.slopeLandingPercentPerPercent),
     ];
   }
 
