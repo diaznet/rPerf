@@ -1,0 +1,15 @@
+rPerf computes takeoff and landing distances for general aviation aircraft from the performance data in the aircraft's Pilot's Operating Handbook (POH).
+
+Load your aircraft's POH data points once (weight, pressure altitude, outside air temperature and the four published distances), then enter the day's conditions. rPerf interpolates the distances on the POH chart's own axes and applies your corrections.
+
+<b>Features</b>
+<ul>
+<li>Takeoff ground roll, takeoff over 50 ft, landing ground roll and landing over 50 ft</li>
+<li>Strict data envelope: conditions outside the POH data, or a weight above MTOW, give an error instead of an invented number</li>
+<li>Headwind/tailwind and slope corrections, grass penalty, and a 0–100% safety margin</li>
+<li>Airport and runway lookup from OpenAIP (your own free API key), with declared distances TORA, TODA and LDA</li>
+<li>Go/no-go runway diagram, gauges and wind rose with headwind and crosswind components</li>
+<li>Aircraft profiles imported and exported as CSV, e.g. from the rPerf-Tools POH chart digitizer</li>
+</ul>
+
+rPerf is a planning aid, not a certified tool: the POH and the pilot in command remain the authority.

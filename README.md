@@ -11,9 +11,9 @@
 <p align="center">
   <a href="https://github.com/diaznet/rPerf/actions/workflows/dev.yml"><img src="https://github.com/diaznet/rPerf/actions/workflows/dev.yml/badge.svg" alt="Dev Build"></a>
   <a href="https://github.com/diaznet/rPerf/actions/workflows/release.yml"><img src="https://github.com/diaznet/rPerf/actions/workflows/release.yml/badge.svg" alt="Release"></a>
-  <img src="https://img.shields.io/badge/Flutter-3.x-blue?logo=flutter" alt="Flutter">
+  <img src="https://img.shields.io/badge/Flutter-3.50-blue?logo=flutter" alt="Flutter">
   <img src="https://img.shields.io/badge/Platform-Android%20%7C%20iOS-green" alt="Platform">
-  <img src="https://img.shields.io/badge/License-Private-lightgrey" alt="License">
+  <img src="https://img.shields.io/badge/License-BSD--3--Clause-blue" alt="License">
 </p>
 
 ---
@@ -67,7 +67,7 @@ flutter run
 | Component | Technology |
 |-----------|-----------|
 | Framework | Flutter (Material 3) |
-| Language | Dart ≥3.3 |
+| Language | Dart ≥3.13 (Flutter ≥3.47) |
 | Storage | Hive CE (`hive_ce`, local NoSQL) |
 | API | OpenAIP (airport/runway data) |
 | Platforms | Android, iOS, Desktop |
@@ -79,6 +79,23 @@ flutter build apk --release        # Android
 flutter build ios --release         # iOS
 dart run build_runner build         # Regenerate Hive adapters
 ```
+
+## Install
+
+Download `rperf-vX.Y.Z.apk` from [GitHub Releases](https://github.com/diaznet/rPerf/releases). Every release is signed with the same key, so new versions install over old ones.
+
+## Release
+
+1. Bump `version:` in `pubspec.yaml`: `X.Y.Z+code` with code = X×10000 + Y×100 + Z (e.g. `0.2.0+200`).
+2. Write the release notes in `fastlane/metadata/android/en-US/changelogs/<code>.txt` (max. 500 characters, also shown by F-Droid).
+3. Merge to `main`, then tag it:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The `Release` workflow checks that the tag matches `pubspec.yaml` and that the release notes exist, builds and tests, signs the APK and publishes it. It fails, and publishes nothing, if a signing secret is missing or the APK isn't signed with the rPerf release key.
 
 ## Project Structure
 

@@ -1,0 +1,3 @@
+Outside the POH data, rPerf now gives an error instead of a distance. Interpolation uses OAT, as on the POH charts. A tailwind from the wind direction now lengthens distances. Runway checks: ground roll vs TORA, over 50 ft vs TODA and LDA. Missing distances are never guessed, except TODA, which is filled from TORA and marked. No result crosses the runway out in red.
+
+Aircraft saved in 0.1.x are not kept: re-import your CSV files.

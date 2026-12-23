@@ -30,7 +30,17 @@ flutter build apk --release        # Android release
 flutter build ios --release        # iOS release
 ```
 
-CI: `.github/workflows/dev.yml` and `release.yml`.
+CI (Flutter pinned to 3.50.3 in both, Java 21):
+- `.github/workflows/dev.yml`: on push to `dev**` and PRs to `main`: analyze, test, debug-key-signed APK artifact named `<version>-dev.<run>`.
+- `.github/workflows/release.yml`: on tag `v*`: require the signing secrets, check the tag against `pubspec.yaml` and the changelog, analyze, test, build unsigned, sign, verify, publish `rperf-vX.Y.Z.apk` to GitHub Releases.
+
+## Release and signing
+
+- **Version** lives only in `pubspec.yaml`: `version: X.Y.Z+code`, code = X×10000 + Y×100 + Z (0.2.0 = 200; v0.1.x used CI run numbers, ≤ 2). Literal on purpose: F-Droid's update checker reads it with a regex. Never derive versions from run numbers or commit counts again.
+- **Release** = bump the version, add `fastlane/metadata/android/en-US/changelogs/<code>.txt` (≤ 500 chars; it is also the GitHub release text), merge to `main`, push tag `vX.Y.Z`. `release.yml` fails on any mismatch.
+- **Signing** happens only in CI, after the build: Gradle leaves the release APK unsigned when `RPERF_UNSIGNED_RELEASE=true` (otherwise it uses the debug key so `flutter run --release` works), then `apksigner sign --alignment-preserved true`. Never sign without that flag: re-aligning moves zip entries (69 of 85 in a test), so the APK no longer equals the unsigned build plus a signature and F-Droid's reproducible-build check fails. A guard step compares entry offsets.
+- **Key**: `C:\Dev\_keys\rperf-release.keystore` (owner's machine, backed up), certificate SHA-256 `6068ffce…381f7cac`, pinned as `RELEASE_CERT_SHA256` in `release.yml`; a release signed with anything else fails. It signed v0.1.0/v0.1.1, so changing it would stop installed copies from updating. Repo settings: secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`; variable `KEY_ALIAS` (`rperf`). Any missing → the release fails (owner's choice: no unsigned or debug-signed release).
+- **F-Droid** (not submitted, keep possible): no proprietary dependencies or trackers; `dependenciesInfo` disabled in `android/app/build.gradle.kts`; store listing in `fastlane/metadata/android/en-US/` (no screenshots yet); F-Droid must build with the same Flutter version as `FLUTTER_VERSION`. Expect the "NonFreeNet" anti-feature for OpenAIP. Before submitting, check reproducibility locally with `apksigcopier` (see osmand-smartcraft's AGENTS.md).
 
 ## Stack
 
