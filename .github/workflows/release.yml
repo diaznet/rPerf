@@ -113,8 +113,14 @@ jobs:
       - name: Verify it is signed with the rPerf release key
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          CERT=$("$APKSIGNER" verify --print-certs "rperf-${{ github.ref_name }}.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-          [ "$CERT" = "$RELEASE_CERT_SHA256" ] || { echo "::error::Signed with certificate $CERT, expected the rPerf release key $RELEASE_CERT_SHA256"; exit 1; }
+          echo "apksigner: $APKSIGNER"
+          OUT=$("$APKSIGNER" verify --print-certs "rperf-${{ github.ref_name }}.apk" 2>&1) \
+            || { echo "$OUT"; echo "::error::apksigner verify failed"; exit 1; }
+          echo "$OUT"
+          # The signer label varies between build-tools versions ("Signer #1", "Signer (minSdkVersion=…)"),
+          # so take every certificate digest line, and require at least one and all equal to our key.
+          CERTS=$(echo "$OUT" | sed -n 's/^Signer.*certificate SHA-256 digest: *//p' | tr -d '\r' | sort -u)
+          [ -n "$CERTS" ] && [ "$CERTS" = "$RELEASE_CERT_SHA256" ] || { echo "::error::Signed with certificate(s) [${CERTS//$'\n'/, }], expected only the rPerf release key $RELEASE_CERT_SHA256"; exit 1; }
           echo "OK: signed with the rPerf release key."
 
       - name: Create GitHub Release
