@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rperf/models/aircraft.dart';
+import 'package:rperf/models/correction_factors.dart';
+import 'package:rperf/models/performance_point.dart';
 import 'package:rperf/services/calculations.dart';
 import 'package:rperf/services/import_export_service.dart';
 import 'package:rperf/services/interpolation.dart';
@@ -52,6 +54,50 @@ void main() {
         correctionFactors: dr40.correctionFactors, points: dr40.points,
       );
       expect(phase(noPenalty, runway: 'grass').ok, isFalse);
+    });
+  });
+
+  group('a correction that lengthens the distance must be set', () {
+    // One POH point (800 kg, 0 ft, 15 °C), no per-point factors, so the aircraft factors apply
+    Aircraft plane({CorrectionFactors? cf, double? grassPenalty, double? pointTailwindTo}) => Aircraft(
+      id: 'p', registration: 'P', name: 'P', mtowKg: 900, grassPenaltyPercentIfNoGrassData: grassPenalty,
+      correctionFactors: cf ?? CorrectionFactors(),
+      points: [PerformancePoint(runwayType: 'concrete', weightKg: 800, pressureAltitudeFt: 0, oatC: 15,
+          takeoffOver50M: 500, landingOver50M: 400, tailwindTakeoffPercentPerKt: pointTailwindTo)],
+    );
+    PhaseResult at(Aircraft a, {DistanceKind kind = DistanceKind.takeoffOver50, double headwind = 0, double slope = 0, String runway = 'concrete'}) =>
+        Performance.phase(aircraft: a, runwayType: runway, kind: kind, weightKg: 800, paFt: 0, oatC: 15,
+            headwindKts: headwind, slopePercent: slope);
+
+    test('a tailwind without a tailwind factor is an error, for takeoff and landing', () {
+      expect(at(plane(), headwind: -5).error, contains('no tailwind correction set for takeoff'));
+      expect(at(plane(), kind: DistanceKind.landingOver50, headwind: -5).error, contains('for landing'));
+    });
+
+    test('a tailwind factor of 0 counts as not set, also per point (old CSVs wrote 0 for empty)', () {
+      expect(at(plane(cf: CorrectionFactors(tailwindTakeoffPercentPerKt: 0)), headwind: -5).ok, isFalse);
+      expect(at(plane(cf: CorrectionFactors(tailwindTakeoffPercentPerKt: 5), pointTailwindTo: 0), headwind: -5).ok, isFalse);
+    });
+
+    test('with the tailwind factor set, a tailwind lengthens the distance', () {
+      expect(at(plane(cf: CorrectionFactors(tailwindTakeoffPercentPerKt: 5)), headwind: -10).meters, closeTo(750, 1e-9));
+    });
+
+    test('a headwind without a headwind factor just gets no credit', () {
+      expect(at(plane(), headwind: 10).meters, closeTo(500, 1e-9));
+    });
+
+    test('uphill takeoff and downhill landing need the slope factor; the favourable slope gets no credit', () {
+      expect(at(plane(), slope: 2).error, contains('Uphill takeoff'));
+      expect(at(plane(), slope: -2).meters, closeTo(500, 1e-9));
+      expect(at(plane(), kind: DistanceKind.landingOver50, slope: -2).error, contains('Downhill landing'));
+      expect(at(plane(), kind: DistanceKind.landingOver50, slope: 2).meters, closeTo(400, 1e-9));
+      expect(at(plane(cf: CorrectionFactors(slopeTakeoffPercentPerPercent: 10)), slope: 2).meters, closeTo(600, 1e-9));
+    });
+
+    test('a grass penalty of 0 counts as not set', () {
+      expect(at(plane(grassPenalty: 0), runway: 'grass').ok, isFalse);
+      expect(at(plane(grassPenalty: 20), runway: 'grass').meters, closeTo(600, 1e-9));
     });
   });
 
