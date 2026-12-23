@@ -22,28 +22,21 @@ android {
         versionName = flutter.versionName
     }
 
-    val hasReleaseKeystore = file("release.keystore").exists()
-            && System.getenv("KEYSTORE_PASSWORD") != null
-
-    if (hasReleaseKeystore) {
-        signingConfigs {
-            create("release") {
-                storeFile = file("release.keystore")
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
-            }
+    buildTypes {
+        release {
+            // Release signing happens in CI, after the build, with apksigner --alignment-preserved
+            // (see .github/workflows/release.yml): the published APK must be the unsigned build plus
+            // a signature, so F-Droid can reproduce it. RPERF_UNSIGNED_RELEASE=true leaves the APK
+            // unsigned for that step; otherwise the debug key lets `flutter run --release` install.
+            signingConfig = if (System.getenv("RPERF_UNSIGNED_RELEASE") == "true") null
+                else signingConfigs.getByName("debug")
         }
     }
 
-    buildTypes {
-        release {
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
-        }
+    // F-Droid rejects the encrypted dependency report AGP embeds in the signing block
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 }
 

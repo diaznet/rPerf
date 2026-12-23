@@ -1,7 +1,9 @@
 name: rperf
 description: rPerf - Calculate your landing and take-off performance
 publish_to: 'none'
-version: 1.0.0+1
+# Release version: X.Y.Z+code with code = X*10000 + Y*100 + Z. The tag vX.Y.Z must match
+# (release.yml checks it); F-Droid's update checker reads this line.
+version: 0.2.0+200
 
 environment:
   sdk: ^3.13.0
