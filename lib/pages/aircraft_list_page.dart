@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -159,7 +159,7 @@ class AircraftListPage extends StatelessWidget {
                   Expanded(
                     child: ListView.separated(
                       itemCount: list.length,
-                      separatorBuilder: (_, __) => const Divider(height: 0),
+                      separatorBuilder: (_, _) => const Divider(height: 0),
                       itemBuilder: (context, idx) {
                         final a = list[idx];
                         return ListTile(

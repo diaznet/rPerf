@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Circular gauge showing runway usage as a percentage.
 /// Green < 60%, yellow 60-80%, red > 80%.

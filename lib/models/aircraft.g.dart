@@ -13,17 +13,35 @@ class AircraftAdapter extends TypeAdapter<Aircraft> {
   @override
   Aircraft read(BinaryReader reader) {
     final numOfFields = reader.readByte();
-    final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
-    };
+    dynamic field0, field1, field2, field3, field4, field5, field6;
+    for (var i = 0; i < numOfFields; i++) {
+      switch (reader.readByte()) {
+        case 0:
+          field0 = reader.read();
+        case 1:
+          field1 = reader.read();
+        case 2:
+          field2 = reader.read();
+        case 3:
+          field3 = reader.read();
+        case 4:
+          field4 = reader.read();
+        case 5:
+          field5 = reader.read();
+        case 6:
+          field6 = reader.read();
+        default:
+          reader.read();
+      }
+    }
     return Aircraft(
-      id: fields[0] as String,
-      registration: fields[1] as String,
-      name: fields[2] as String,
-      mtowKg: (fields[3] as num).toDouble(),
-      correctionFactors: fields[5] as CorrectionFactors,
-      grassPenaltyPercentIfNoGrassData: (fields[4] as num?)?.toDouble(),
-      points: (fields[6] as List?)?.cast<PerformancePoint>(),
+      id: field0 as String,
+      registration: field1 as String,
+      name: field2 as String,
+      mtowKg: (field3 as num).toDouble(),
+      correctionFactors: field5 as CorrectionFactors,
+      grassPenaltyPercentIfNoGrassData: (field4 as num?)?.toDouble(),
+      points: (field6 as List?)?.cast<PerformancePoint>(),
     );
   }
 

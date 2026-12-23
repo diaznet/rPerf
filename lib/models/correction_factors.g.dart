@@ -13,22 +13,38 @@ class CorrectionFactorsAdapter extends TypeAdapter<CorrectionFactors> {
   @override
   CorrectionFactors read(BinaryReader reader) {
     final numOfFields = reader.readByte();
-    final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
-    };
+    dynamic field0, field1, field2, field3, field4, field5;
+    for (var i = 0; i < numOfFields; i++) {
+      switch (reader.readByte()) {
+        case 0:
+          field0 = reader.read();
+        case 1:
+          field1 = reader.read();
+        case 2:
+          field2 = reader.read();
+        case 3:
+          field3 = reader.read();
+        case 4:
+          field4 = reader.read();
+        case 5:
+          field5 = reader.read();
+        default:
+          reader.read();
+      }
+    }
     return CorrectionFactors(
       headwindTakeoffPercentPerKt:
-          fields[0] == null ? 0.0 : (fields[0] as num).toDouble(),
+          field0 == null ? 0.0 : (field0 as num).toDouble(),
       tailwindTakeoffPercentPerKt:
-          fields[1] == null ? 0.0 : (fields[1] as num).toDouble(),
+          field1 == null ? 0.0 : (field1 as num).toDouble(),
       headwindLandingPercentPerKt:
-          fields[2] == null ? 0.0 : (fields[2] as num).toDouble(),
+          field2 == null ? 0.0 : (field2 as num).toDouble(),
       tailwindLandingPercentPerKt:
-          fields[3] == null ? 0.0 : (fields[3] as num).toDouble(),
+          field3 == null ? 0.0 : (field3 as num).toDouble(),
       slopeTakeoffPercentPerPercent:
-          fields[4] == null ? 0.0 : (fields[4] as num).toDouble(),
+          field4 == null ? 0.0 : (field4 as num).toDouble(),
       slopeLandingPercentPerPercent:
-          fields[5] == null ? 0.0 : (fields[5] as num).toDouble(),
+          field5 == null ? 0.0 : (field5 as num).toDouble(),
     );
   }
 

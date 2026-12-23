@@ -13,24 +13,69 @@ class PerformancePointAdapter extends TypeAdapter<PerformancePoint> {
   @override
   PerformancePoint read(BinaryReader reader) {
     final numOfFields = reader.readByte();
-    final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
-    };
+    dynamic field0,
+        field1,
+        field2,
+        field4,
+        field5,
+        field6,
+        field7,
+        field8,
+        field9,
+        field10,
+        field11,
+        field12,
+        field13,
+        field14;
+    for (var i = 0; i < numOfFields; i++) {
+      switch (reader.readByte()) {
+        case 0:
+          field0 = reader.read();
+        case 1:
+          field1 = reader.read();
+        case 2:
+          field2 = reader.read();
+        case 4:
+          field4 = reader.read();
+        case 5:
+          field5 = reader.read();
+        case 6:
+          field6 = reader.read();
+        case 7:
+          field7 = reader.read();
+        case 8:
+          field8 = reader.read();
+        case 9:
+          field9 = reader.read();
+        case 10:
+          field10 = reader.read();
+        case 11:
+          field11 = reader.read();
+        case 12:
+          field12 = reader.read();
+        case 13:
+          field13 = reader.read();
+        case 14:
+          field14 = reader.read();
+        default:
+          reader.read();
+      }
+    }
     return PerformancePoint(
-      runwayType: fields[0] as String,
-      weightKg: (fields[1] as num).toDouble(),
-      pressureAltitudeFt: (fields[2] as num).toDouble(),
-      oatC: (fields[14] as num).toDouble(),
-      takeoffGroundRollM: (fields[4] as num?)?.toDouble(),
-      takeoffOver50M: (fields[5] as num?)?.toDouble(),
-      landingGroundRollM: (fields[6] as num?)?.toDouble(),
-      landingOver50M: (fields[7] as num?)?.toDouble(),
-      headwindTakeoffPercentPerKt: (fields[8] as num?)?.toDouble(),
-      tailwindTakeoffPercentPerKt: (fields[9] as num?)?.toDouble(),
-      headwindLandingPercentPerKt: (fields[10] as num?)?.toDouble(),
-      tailwindLandingPercentPerKt: (fields[11] as num?)?.toDouble(),
-      slopeTakeoffPercentPerPercent: (fields[12] as num?)?.toDouble(),
-      slopeLandingPercentPerPercent: (fields[13] as num?)?.toDouble(),
+      runwayType: field0 as String,
+      weightKg: (field1 as num).toDouble(),
+      pressureAltitudeFt: (field2 as num).toDouble(),
+      oatC: (field14 as num).toDouble(),
+      takeoffGroundRollM: (field4 as num?)?.toDouble(),
+      takeoffOver50M: (field5 as num?)?.toDouble(),
+      landingGroundRollM: (field6 as num?)?.toDouble(),
+      landingOver50M: (field7 as num?)?.toDouble(),
+      headwindTakeoffPercentPerKt: (field8 as num?)?.toDouble(),
+      tailwindTakeoffPercentPerKt: (field9 as num?)?.toDouble(),
+      headwindLandingPercentPerKt: (field10 as num?)?.toDouble(),
+      tailwindLandingPercentPerKt: (field11 as num?)?.toDouble(),
+      slopeTakeoffPercentPerPercent: (field12 as num?)?.toDouble(),
+      slopeLandingPercentPerPercent: (field13 as num?)?.toDouble(),
     );
   }
 

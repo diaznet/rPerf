@@ -6,7 +6,7 @@ Map<String, dynamic> rwy(String designator, double heading, {Map<String, dynamic
   'trueHeading': heading,
   'dimension': {'length': {'value': 1000, 'unit': 0}, 'width': {'value': 30, 'unit': 0}},
   'surface': {'mainComposite': 2},
-  if (declared != null) 'declaredDistance': declared,
+  'declaredDistance': ?declared,
 };
 
 void main() {
