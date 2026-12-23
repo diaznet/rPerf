@@ -46,7 +46,7 @@ rPerf is a mobile/desktop aviation app that calculates takeoff and landing perfo
 - **Wind analysis** — headwind/crosswind decomposition with visual wind rose
 - **Correction factors** — wind, slope, and grass surface penalties
 - **Safety margin** — configurable 0–100% margin on top of computed distances
-- **Strict data envelope** — inputs outside the POH data or above MTOW are refused, never extrapolated
+- **Safe data envelope** - inputs above the POH data or above MTOW are refused, never extrapolated; lighter, colder or lower than the data uses the lowest published value (errs long) and says so
 - **Import/Export** — CSV format compatible with the rPerf-Tools digitizer
 
 ## Quick Start

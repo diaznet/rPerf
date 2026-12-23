@@ -36,33 +36,58 @@ void main() {
     });
   });
 
-  group('outside the envelope is an error, never a clamped value', () {
-    void expectOutside(DistanceResult r, String axis) {
+  group('above the envelope is an error, never a clamped value', () {
+    void expectAbove(DistanceResult r, String axis) {
       expect(r.ok, isFalse);
       expect(r.meters, isNull);
-      expect(r.error, startsWith(axis));
+      expect(r.error, startsWith('$axis '));
+      expect(r.error, contains('above the POH data'));
     }
 
-    test('weight', () {
-      expectOutside(to50(dr40, 1050, 0, 15), 'Weight');
-      expectOutside(to50(dr40, 750, 0, 15), 'Weight');
+    test('weight', () => expectAbove(to50(dr40, 1050, 0, 15), 'Weight'));
+    test('pressure altitude', () => expectAbove(to50(dr40, 900, 9000, 15), 'Pressure altitude'));
+    test('OAT', () => expectAbove(to50(dr40, 900, 2000, 45), 'OAT'));
+  });
+
+  group('below the envelope uses the lowest published value (errs long), with a note', () {
+    void expectLowest(DistanceResult r, DistanceResult atEdge, String axis) {
+      expect(r.meters, isNotNull);
+      expect(r.meters, atEdge.meters);
+      expect(r.notes, contains(startsWith('$axis ')));
+      expect(atEdge.notes, isEmpty);
+    }
+
+    test('weight', () => expectLowest(to50(dr40, 750, 0, 15), to50(dr40, 800, 0, 15), 'Weight'));
+    test('negative pressure altitude (high QNH at sea level)',
+        () => expectLowest(to50(dr40, 900, -500, 15), to50(dr40, 900, 0, 15), 'Pressure altitude'));
+    test('OAT', () => expectLowest(to50(dr40, 900, 2000, -25), to50(dr40, 900, 2000, -20), 'OAT'));
+  });
+
+  group('DA20 landing: one POH table at 800 kg and standard temperature', () {
+    DistanceResult ld50(double w, double pa, double oat) =>
+        Interpolator.distance(da20.points, 'concrete', DistanceKind.landingOver50, w, pa, oat);
+
+    test('a table point at its standard temperature', () {
+      expect(ld50(800, 0, 15).meters, 415);
+      expect(ld50(800, 0, 15).notes, isEmpty);
+      expect(Interpolator.distance(da20.points, 'concrete', DistanceKind.landingGroundRoll, 800, 7000, 1.1).meters, 249);
     });
 
-    test('pressure altitude', () {
-      expectOutside(to50(dr40, 900, 9000, 15), 'Pressure altitude');
-      expectOutside(to50(dr40, 900, -500, 15), 'Pressure altitude');
+    test('colder and lighter use the table value', () {
+      final r = ld50(700, 0, 5);
+      expect(r.meters, 415);
+      expect(r.notes, hasLength(2)); // weight and OAT
     });
 
-    test('OAT', () {
-      expectOutside(to50(dr40, 900, 2000, 45), 'OAT');
-      expectOutside(to50(dr40, 900, 2000, -25), 'OAT');
+    test('warmer than standard is refused (the POH gives no temperature correction)', () {
+      final r = ld50(800, 0, 30);
+      expect(r.ok, isFalse);
+      expect(r.error, contains('only 15 °C'));
     });
 
-    test('DA20 landing is only published at 15 °C: other temperatures are refused', () {
-      final ld = Interpolator.distance(da20.points, 'concrete', DistanceKind.landingOver50, 800, 0, 30);
-      expect(ld.ok, isFalse);
-      expect(ld.error, contains('only 15 °C'));
-      expect(Interpolator.distance(da20.points, 'concrete', DistanceKind.landingOver50, 800, 0, 15).meters, 415);
+    test('between table altitudes the OAT must be at or below both standard temperatures', () {
+      expect(ld50(800, 1500, 10).meters, closeTo(427.5, 1e-9)); // 423 at 1000 ft, 432 at 2000 ft
+      expect(ld50(800, 1500, 12).ok, isFalse);                  // 12 °C > 11 °C, standard at 2000 ft
     });
   });
 
@@ -76,8 +101,9 @@ void main() {
 
     test('takeoff and landing use their own data, even on the same rows', () {
       // DA20: takeoff spans 600-800 kg, landing exists only at 800 kg
-      expect(to50(da20, 700, 0, 15).ok, isTrue);
-      expect(Interpolator.distance(da20.points, 'concrete', DistanceKind.landingOver50, 700, 0, 15).error, startsWith('Weight'));
+      expect(to50(da20, 700, 0, 15).notes, isEmpty);
+      expect(Interpolator.distance(da20.points, 'concrete', DistanceKind.landingOver50, 700, 0, 15).notes,
+          contains(startsWith('Weight')));
     });
 
     test('per-point correction factors are interpolated with the distance', () {
