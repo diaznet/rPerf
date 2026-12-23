@@ -29,7 +29,11 @@ class DistanceResult {
   final double? tailwindPercentPerKt;
   final double? slopePercentPerPercent;
 
-  const DistanceResult._({this.meters, this.error, this.headwindPercentPerKt, this.tailwindPercentPerKt, this.slopePercentPerPercent});
+  /// Inputs below the data, where the lowest published value was used instead (errs long).
+  final List<String> notes;
+
+  const DistanceResult._({this.meters, this.error, this.headwindPercentPerKt, this.tailwindPercentPerKt,
+      this.slopePercentPerPercent, this.notes = const []});
 
   const DistanceResult.failure(String error) : this._(error: error);
 
@@ -38,8 +42,12 @@ class DistanceResult {
 
 /// Interpolates POH distances over weight × pressure altitude × OAT.
 ///
-/// The envelope is the data itself: on every axis the input must lie between two
-/// data values (or on one). Anything outside is an error, never a clamped value.
+/// The envelope is the data itself, open only on the safe side. Distances grow with weight,
+/// pressure altitude and OAT, so:
+/// - above the highest data value on any axis: error, never an extrapolated or clamped value;
+/// - below the lowest one (lighter, lower, colder): the lowest published value is used, which errs
+///   long, and a note says so. E.g. a POH table at max weight and standard temperature covers lighter
+///   weights and colder days, and a negative pressure altitude (high QNH at sea level) uses 0 ft.
 class Interpolator {
   static const _eps = 1e-6;
 
@@ -58,23 +66,24 @@ class Interpolator {
     final pts = points.where((p) => p.runwayType == runwayType && _has(kind, p)).toList();
     if (pts.isEmpty) return DistanceResult.failure('No ${kind.label} data for $runwayType');
 
+    final notes = <String>{};
     try {
       final s = _overAxis(
         keys: _distinct(pts.map((p) => p.weightKg)),
         value: weightKg,
-        axis: 'Weight', unit: 'kg', context: '',
+        axis: 'Weight', unit: 'kg', context: '', notes: notes,
         sampleAt: (w) {
           final atW = pts.where((p) => _eq(p.weightKg, w)).toList();
           return _overAxis(
             keys: _distinct(atW.map((p) => p.pressureAltitudeFt)),
             value: paFt,
-            axis: 'Pressure altitude', unit: 'ft', context: ' at ${_fmt(w)} kg',
+            axis: 'Pressure altitude', unit: 'ft', context: ' at ${_fmt(w)} kg', notes: notes,
             sampleAt: (alt) {
               final atAlt = atW.where((p) => _eq(p.pressureAltitudeFt, alt)).toList();
               return _overAxis(
                 keys: _distinct(atAlt.map((p) => p.oatC)),
                 value: oatC,
-                axis: 'OAT', unit: '°C', context: ' at ${_fmt(alt)} ft, ${_fmt(w)} kg',
+                axis: 'OAT', unit: '°C', context: ' at ${_fmt(alt)} ft, ${_fmt(w)} kg', notes: notes,
                 sampleAt: (t) => _Sample.of(kind, atAlt.firstWhere((p) => _eq(p.oatC, t))),
               );
             },
@@ -86,6 +95,7 @@ class Interpolator {
         headwindPercentPerKt: s.headwind,
         tailwindPercentPerKt: s.tailwind,
         slopePercentPerPercent: s.slope,
+        notes: notes.toList(),
       );
     } on _OutsideEnvelope catch (e) {
       return DistanceResult.failure(e.message);
@@ -93,19 +103,26 @@ class Interpolator {
   }
 
   /// Interpolates along one axis between the two data values that bracket [value].
+  /// Below the data the lowest value is used (noted in [notes]); above it is an error.
   static _Sample _overAxis({
     required List<double> keys,
     required double value,
     required String axis,
     required String unit,
     required String context,
+    required Set<String> notes,
     required _Sample Function(double key) sampleAt,
   }) {
-    if (value < keys.first - _eps || value > keys.last + _eps) {
+    if (value > keys.last + _eps) {
       final range = keys.length == 1
           ? 'only ${_fmt(keys.first)} $unit'
           : '${_fmt(keys.first)} to ${_fmt(keys.last)} $unit';
-      throw _OutsideEnvelope('$axis ${_fmt(value)} $unit is outside the POH data ($range$context)');
+      throw _OutsideEnvelope('$axis ${_fmt(value)} $unit is above the POH data ($range$context)');
+    }
+    if (value < keys.first - _eps) {
+      // Lighter, lower or colder than any published value: the distance can only be shorter
+      notes.add('$axis ${_fmt(value)} $unit is below the POH data: the lowest published $axis is used (errs long)');
+      return sampleAt(keys.first);
     }
     var lo = keys.first;
     var hi = keys.last;

@@ -8,11 +8,12 @@ class PhaseResult {
   final String? error;
   final bool noPohData;     // the POH publishes no data at all for this distance
   final bool grassFallback; // concrete data × grass penalty was used
+  final List<String> notes; // inputs below the POH data, where the lowest published value was used
 
-  const PhaseResult.value(double this.meters, {this.grassFallback = false})
+  const PhaseResult.value(double this.meters, {this.grassFallback = false, this.notes = const []})
       : error = null, noPohData = false;
   const PhaseResult.failure(String this.error, {this.noPohData = false, this.grassFallback = false})
-      : meters = null;
+      : meters = null, notes = const [];
 
   bool get ok => meters != null;
 }
@@ -95,7 +96,7 @@ class Performance {
       slopePercentPerPercent: slopeFactor,
       isTakeoff: kind.isTakeoff,
     );
-    return PhaseResult.value(corrected * penalty, grassFallback: grassFallback);
+    return PhaseResult.value(corrected * penalty, grassFallback: grassFallback, notes: r.notes);
   }
 
   /// Compares [phase] (plus margin) with a declared distance. Pairings are fixed:

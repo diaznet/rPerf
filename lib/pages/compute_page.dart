@@ -464,6 +464,8 @@ class _ComputePageState extends State<ComputePage> {
               ),
             if (_grassNote != null)
               Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_grassNote!, style: labelsStyle)),
+            for (final note in _belowDataNotes)
+              Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(note, style: labelsStyle)),
             const SizedBox(height: 8),
             Card(child: Padding(padding: const EdgeInsets.all(16.0), child: _resultTable(labelsStyle))),
             const SizedBox(height: 24),
@@ -732,6 +734,9 @@ class _ComputePageState extends State<ComputePage> {
         if (_phase(k).error != null) _phase(k).error!,
     }.toList();
   }
+
+  /// Inputs below the POH data for any computed distance (the lowest published value was used).
+  List<String> get _belowDataNotes => {for (final p in _phases.values) ...p.notes}.toList();
 
   String? get _grassNote {
     final a = HiveService.aircraftBox().get(widget.aircraftId)!;

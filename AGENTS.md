@@ -12,7 +12,7 @@ This repo sits in a workspace next to `../rPerf-Tools/` (browser tools that prod
 - **Computation**: interpolation over weight × pressure altitude × OAT for takeoff ground roll, takeoff over 50 ft, landing ground roll, landing over 50 ft.
 - **Corrections**: headwind/tailwind and slope factors (per aircraft, optionally per point), plus a grass penalty when the profile has no grass data.
 - **Safety margin**: slider 0–100% applied on top of computed distances.
-- **Strict envelope**: inputs outside the POH data, or a weight above MTOW, give an error instead of a number.
+- **Envelope open only on the safe side**: inputs above the POH data, or a weight above MTOW, give an error instead of a number; inputs below it (lighter, colder, lower) use the lowest published value, with a note.
 - **Airport & runway lookup**: on-demand from the OpenAIP API, cached in Hive and cleared each AIRAC cycle; declared distances (TORA/TODA/LDA) per runway direction.
 - **Visuals**: runway go/no-go diagram, circular performance gauges, wind rose with headwind/crosswind breakdown.
 
@@ -95,7 +95,8 @@ Widgets: `StepperField` (text field with −/+ buttons, step/min/max/precision),
 - Pressure altitude: `elev + (1013.25 − QNH) × 27` (hPa) or `elev + (29.92 − QNH) × 1000` (inHg).
 - ISA temperature: `15 − 1.9812 × PA/1000`. ΔISA and density altitude (`PA + 120 × ΔISA`) are displayed for information only; they play no part in the distance calculation.
 - **Interpolation axes are weight × pressure altitude × OAT**, the POH chart's own axes. Points are stored with `oatC`, exactly the CSV `temperatureC`; never convert to ΔISA.
-- **The data is the envelope.** Each of the four distances is interpolated separately, from the points that publish it (`null` = not published; never write 0 for "missing"). On every axis the input must lie between two data values or on one; otherwise `Interpolator.distance` returns an error naming the axis and range. Never clamp or extrapolate, and never return 0 m for missing data.
+- **The data is the envelope.** Each of the four distances is interpolated separately, from the points that publish it (`null` = not published; never write 0 for "missing"). On every axis the input must lie between two data values or on one. Above the highest value, `Interpolator.distance` returns an error naming the axis and range: never clamp or extrapolate upwards. Below the lowest value (lighter, colder, lower, e.g. a negative pressure altitude), it uses the lowest value, which errs long because distances grow with weight, altitude and OAT, and returns a note shown under the results (owner's decision, v0.2.x). Never extrapolate downwards and never return 0 m for missing data.
+- A POH table published at one condition (DA20 landing: 800 kg, standard temperature per altitude) is stored as points at that weight and at ISA temperature rounded down; it then covers lighter and colder days, and warmer is an error. Between two table altitudes the OAT must be at or below the standard temperature of the higher one. Metres come from the POH's feet values rounded up, never below the table's own metres.
 - Weight above MTOW, or an unreadable weight/OAT/QNH/elevation, is an input error: no silent defaults.
 - Wind: with a wind direction and a runway selected, the correction uses the signed runway headwind component (negative = tailwind); otherwise the wind field is the signed headwind.
 - Corrections are multiplicative with a floor of 0.1. Uphill slope lengthens takeoff and shortens landing. Grass without grass data = concrete × grass penalty, per distance.
