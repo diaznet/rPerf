@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models/performance_point.dart';
 
 enum DistanceKind {
@@ -166,18 +168,28 @@ class _Sample {
       ? _Sample(kind.valueOf(p)!, p.headwindTakeoffPercentPerKt, p.tailwindTakeoffPercentPerKt, p.slopeTakeoffPercentPerPercent)
       : _Sample(kind.valueOf(p)!, p.headwindLandingPercentPerKt, p.tailwindLandingPercentPerKt, p.slopeLandingPercentPerPercent);
 
+  /// The distance is interpolated; the correction factors are not, they take the conservative side
+  /// of the points around the input. Blending them would let a point whose factor is unknown (0)
+  /// shrink its neighbour's tailwind penalty, or average a small headwind credit up.
   static _Sample lerp(_Sample a, _Sample b, double t) => _Sample(
     a.meters + (b.meters - a.meters) * t,
-    _lerpOpt(a.headwind, b.headwind, t),
-    _lerpOpt(a.tailwind, b.tailwind, t),
-    _lerpOpt(a.slope, b.slope, t),
+    _credit(a.headwind, b.headwind),
+    _penalty(a.tailwind, b.tailwind),
+    _penalty(a.slope, b.slope),
   );
 
-  /// Lerp two optional values. Returns null if both are null; uses the non-null one if only one is set.
-  static double? _lerpOpt(double? a, double? b, double t) {
-    if (a == null) return b;
-    if (b == null) return a;
-    return a + (b - a) * t;
+  // null = the point has no factor of its own, so the aircraft's applies (Performance.phase): if any
+  // surrounding point relies on it, the result does too.
+
+  /// A credit (headwind): the smallest one.
+  static double? _credit(double? a, double? b) => a == null || b == null ? null : math.min(a, b);
+
+  /// A penalty (tailwind, adverse slope): the largest one; a value <= 0 is "not set" (see
+  /// Performance.phase) and stays not set, so the condition is refused rather than under-corrected.
+  static double? _penalty(double? a, double? b) {
+    if (a == null || b == null) return null;
+    if (a <= 0 || b <= 0) return 0;
+    return math.max(a, b);
   }
 }
 
