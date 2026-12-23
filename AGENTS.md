@@ -67,7 +67,8 @@ lib/
                    runway_visualization, wind_arrow
 assets/images/     app logo (launcher icon source) and splash image
 plane_samples/     bundled sample aircraft CSVs (DA20, DR400, SportStar), importable from the app
-test/              unit tests (interpolation envelope, performance/runway checks, airport parsing, aircraft, runway diagram) + widget smoke test
+test/              unit tests (interpolation envelope, performance/runway checks, airport parsing, aircraft, runway diagram),
+                   compute page widget test (Hive in a temp folder, cached airport), widget smoke test
 ```
 
 Data flow: pages → services → Hive boxes. Navigation is imperative `Navigator.push` between three pages (list → edit, list → compute).
@@ -75,7 +76,7 @@ Data flow: pages → services → Hive boxes. Navigation is imperative `Navigato
 Pages:
 - **Aircraft list** (home): tap an aircraft → calculator; long-press → bottom sheet (Edit, Duplicate, Export (share), Delete); FAB creates an aircraft and opens the editor. App bar: Import (CSV file or a bundled sample), Export (share/save all), Settings menu (OpenAIP API key, Flush airport cache, About).
 - **Aircraft edit**: metadata, correction factors, and the list of performance points (add/edit via the `PerformancePointEditor` dialog).
-- **Compute**: condition inputs, margin slider, results, then the airport section. Typing an ICAO code suggests cached airports; 4 characters fetch it from OpenAIP; without an API key a SnackBar offers "Go to Settings". Selecting a runway direction fills elevation and TORA/TODA/LDA (editable).
+- **Compute**: condition inputs, margin slider, results, then the airport section. Typing an ICAO code suggests cached airports; 4 characters fetch it from OpenAIP; without an API key a SnackBar offers "Go to Settings". Selecting an airport fills the elevation, picks its first runway and sets Concrete/Grass from that runway's surface (unpaved → Grass; unknown, mixed, water, ice or snow → unchanged). The runway direction is never pre-selected ("Choose"): the wrong end would turn a tailwind into a headwind credit. Choosing it fills TORA/TODA/LDA (editable).
 
 Widgets: `StepperField` (text field with −/+ buttons, step/min/max/precision), `LabeledTextField` (labelled `TextField`), `PerformancePointEditor` (dialog form for one point), `PerformanceGauge` (circular required-vs-available gauge), `RunwayVisualization` (`CustomPaint` runway diagram), `WindArrow` (wind rose with headwind/crosswind).
 
@@ -98,7 +99,8 @@ Widgets: `StepperField` (text field with −/+ buttons, step/min/max/precision),
 - **The data is the envelope.** Each of the four distances is interpolated separately, from the points that publish it (`null` = not published; never write 0 for "missing"). On every axis the input must lie between two data values or on one. Above the highest value, `Interpolator.distance` returns an error naming the axis and range: never clamp or extrapolate upwards. Below the lowest value (lighter, colder, lower, e.g. a negative pressure altitude), it uses the lowest value, which errs long because distances grow with weight, altitude and OAT, and returns a note shown under the results (owner's decision, v0.2.x). Never extrapolate downwards and never return 0 m for missing data.
 - A POH table published at one condition (DA20 landing: 800 kg, standard temperature per altitude) is stored as points at that weight and at ISA temperature rounded down; it then covers lighter and colder days, and warmer is an error. Between two table altitudes the OAT must be at or below the standard temperature of the higher one. Metres come from the POH's feet values rounded up, never below the table's own metres.
 - Weight above MTOW, or an unreadable weight/OAT/QNH/elevation, is an input error: no silent defaults.
-- Wind: with a wind direction and a runway selected, the correction uses the signed runway headwind component (negative = tailwind); otherwise the wind field is the signed headwind.
+- Wind: with a wind direction and a runway direction chosen, the correction uses the signed runway headwind component (negative = tailwind); with the direction field empty, the wind field is the signed headwind. A typed wind direction that can't be used (unreadable, outside 0–360, or no runway direction) is an input error (`Performance.windDirectionError`), never read as a headwind.
+- Wind limits (`Performance.maxHeadwindCreditKt` / `maxTailwindKt`, owner's decision, same for every aircraft): POH wind charts stop, so the headwind credit stops at 20 kt (with a note) and a tailwind above 10 kt is an error.
 - Corrections are multiplicative with a floor of 0.1. Uphill slope lengthens takeoff and shortens landing. Grass without grass data = concrete × grass penalty, per distance.
 - **A correction that lengthens a distance must be set, else error:** tailwind factor (with a tailwind), slope factor (uphill takeoff, downhill landing), grass penalty (grass without grass data). A value ≤ 0 counts as not set: these never shorten a distance, and old generator CSVs wrote 0 for "empty". A missing headwind or favourable-slope factor only loses the credit. Per-point factors override the aircraft's (`Performance.phase`). The edit page shows unset values as empty fields and export writes them as empty cells.
 - Runway checks use fixed pairings, margin included: takeoff ground roll ↔ TORA and takeoff over 50 ft ↔ TODA (most limiting decides; a distance the POH doesn't publish is skipped), landing over 50 ft ↔ LDA. The "Distance type" selector only changes what the results table shows.

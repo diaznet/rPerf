@@ -48,7 +48,9 @@ class _ComputePageState extends State<ComputePage> {
   Airport? _selectedAirport;
   List<Runway> _runways = [];
   Runway? _selectedRunway;
-  bool _useLeDirection = true;
+  // Runway direction: true = LE end, false = HE end, null = not chosen yet. Never pre-selected: the
+  // wrong end turns a tailwind into a headwind credit and shows the wrong declared distances.
+  bool? _useLeDirection;
   bool _fetchingAirport = false;
 
   // Editable declared distances
@@ -126,6 +128,8 @@ class _ComputePageState extends State<ComputePage> {
     } else if (w > a.mtowKg) {
       errors.add('Weight ${w.toStringAsFixed(0)} kg exceeds MTOW (${a.mtowKg.toStringAsFixed(0)} kg)');
     }
+    final windDirError = Performance.windDirectionError(windDirCtrl.text, _runwayHeading);
+    if (windDirError != null) errors.add(windDirError);
 
     final pa = (elevFt != null && qnh != null)
         ? Calc.pressureAltitudeFt(fieldElevationFt: elevFt, qnh: qnh, qnhUnit: qnhUnit)
@@ -175,8 +179,14 @@ class _ComputePageState extends State<ComputePage> {
       Performance.check('LDA', _phase(DistanceKind.landingOver50), _declared(ldaCtrl), _marginFactor);
 
   RunwayDirection? get _activeDirection {
-    if (_selectedRunway == null) return null;
-    return _useLeDirection ? _selectedRunway!.le : _selectedRunway!.he;
+    if (_selectedRunway == null || _useLeDirection == null) return null;
+    return _useLeDirection! ? _selectedRunway!.le : _selectedRunway!.he;
+  }
+
+  /// Sets Concrete/Grass from the selected runway's OpenAIP surface, when it is known.
+  void _applyRunwaySurface() {
+    final t = _selectedRunway?.rPerfRunwayType;
+    if (t != null) runwayType = t;
   }
 
   /// With a wind direction and a runway, the wind field is the total wind speed and the
@@ -289,7 +299,8 @@ class _ComputePageState extends State<ComputePage> {
       _icaoSuggestions = [];
       _runways = runways;
       _selectedRunway = runways.isNotEmpty ? runways.first : null;
-      _useLeDirection = true;
+      _useLeDirection = null;
+      _applyRunwaySurface();
       icaoCtrl.text = airport.icao;
     });
     fieldElevCtrl.text = airport.elevationFt.toStringAsFixed(0);
@@ -407,6 +418,7 @@ class _ComputePageState extends State<ComputePage> {
                 SizedBox(
                   width: 248,
                   child: DropdownButtonFormField<String>(
+                    key: ValueKey('surface-$runwayType'), // follows the runway's surface when one is selected
                     initialValue: runwayType,
                     items: const [
                       DropdownMenuItem(value: 'concrete', child: Text('Concrete')),
@@ -464,7 +476,7 @@ class _ComputePageState extends State<ComputePage> {
               ),
             if (_grassNote != null)
               Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_grassNote!, style: labelsStyle)),
-            for (final note in _belowDataNotes)
+            for (final note in _resultNotes)
               Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(note, style: labelsStyle)),
             const SizedBox(height: 8),
             Card(child: Padding(padding: const EdgeInsets.all(16.0), child: _resultTable(labelsStyle))),
@@ -510,7 +522,7 @@ class _ComputePageState extends State<ComputePage> {
                         )).toList(),
                         onChanged: (idx) {
                           if (idx != null) {
-                            setState(() { _selectedRunway = _runways[idx]; _useLeDirection = true; });
+                            setState(() { _selectedRunway = _runways[idx]; _useLeDirection = null; _applyRunwaySurface(); });
                             _fillDeclaredDistances();
                             _compute(); // runway heading changes the wind component
                           }
@@ -522,7 +534,9 @@ class _ComputePageState extends State<ComputePage> {
                     SizedBox(
                       width: 160,
                       child: DropdownButtonFormField<bool>(
+                        key: ValueKey('direction-${_runways.indexOf(_selectedRunway!)}-$_useLeDirection'),
                         initialValue: _useLeDirection,
+                        hint: const Text('Choose'),
                         items: [
                           DropdownMenuItem(value: true, child: Text('RWY ${_selectedRunway!.leIdent}')),
                           DropdownMenuItem(value: false, child: Text('RWY ${_selectedRunway!.heIdent}')),
@@ -735,8 +749,8 @@ class _ComputePageState extends State<ComputePage> {
     }.toList();
   }
 
-  /// Inputs below the POH data for any computed distance (the lowest published value was used).
-  List<String> get _belowDataNotes => {for (final p in _phases.values) ...p.notes}.toList();
+  /// Notes on any computed distance: inputs below the POH data, headwind credit capped.
+  List<String> get _resultNotes => {for (final p in _phases.values) ...p.notes}.toList();
 
   String? get _grassNote {
     final a = HiveService.aircraftBox().get(widget.aircraftId)!;
@@ -769,7 +783,7 @@ class _ComputePageState extends State<ComputePage> {
     availableM: c.ok ? c.availableM : null,
     availableLabel: c.label,
     operationLabel: operation,
-    distFromLeft: _useLeDirection,
+    distFromLeft: _useLeDirection!,
     distanceM: c.ok ? c.requiredM : null,
     unavailable: !c.ok,
   );

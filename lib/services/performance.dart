@@ -8,7 +8,7 @@ class PhaseResult {
   final String? error;
   final bool noPohData;     // the POH publishes no data at all for this distance
   final bool grassFallback; // concrete data × grass penalty was used
-  final List<String> notes; // inputs below the POH data, where the lowest published value was used
+  final List<String> notes; // inputs below the POH data (lowest published value used), headwind credit capped
 
   const PhaseResult.value(double this.meters, {this.grassFallback = false, this.notes = const []})
       : error = null, noPohData = false;
@@ -34,6 +34,30 @@ class RunwayCheck {
 }
 
 class Performance {
+  /// Wind corrections are per-kt factors applied in a straight line, but POH wind charts stop
+  /// (typically 20 kt headwind, 5–10 kt tailwind): beyond, the line would be extrapolation.
+  /// A stronger headwind gets the credit of [maxHeadwindCreditKt]; a tailwind above
+  /// [maxTailwindKt] is an error (owner's decision, fixed limits for every aircraft).
+  static const maxHeadwindCreditKt = 20.0;
+  static const maxTailwindKt = 10.0;
+
+  /// Why a typed wind direction can't be used, or null when it can (or the field is empty).
+  /// Without a usable direction the wind field would be read as a signed headwind: a wind
+  /// from behind would silently become a headwind credit.
+  static String? windDirectionError(String text, double? runwayHeadingDeg) {
+    final t = text.trim();
+    if (t.isEmpty) return null;
+    final dir = double.tryParse(t);
+    if (dir == null || dir < 0 || dir > 360) {
+      return 'Wind direction "$t" is unreadable: enter 0 to 360°, or clear it and enter the headwind component (+head/-tail)';
+    }
+    if (runwayHeadingDeg == null) {
+      return 'A wind direction needs a runway direction: choose the airport, runway and direction, '
+          'or clear the wind direction and enter the headwind component (+head/-tail)';
+    }
+    return null;
+  }
+
   /// Distance for [kind] at the given conditions, corrected for wind and slope.
   /// [headwindKts] is the runway headwind component: negative = tailwind.
   static PhaseResult phase({
@@ -74,6 +98,17 @@ class Performance {
     final slopeFactor = r.slopePercentPerPercent ?? (kind.isTakeoff ? cf.slopeTakeoffPercentPerPercent : cf.slopeLandingPercentPerPercent);
     final phaseName = kind.isTakeoff ? 'takeoff' : 'landing';
 
+    if (-headwindKts > maxTailwindKt) {
+      return PhaseResult.failure('Tailwind ${(-headwindKts).toStringAsFixed(0)} kt is above ${maxTailwindKt.toStringAsFixed(0)} kt: '
+          'beyond POH wind charts, rPerf gives no $phaseName distance');
+    }
+    final notes = [...r.notes];
+    var windKts = headwindKts;
+    if (windKts > maxHeadwindCreditKt) {
+      windKts = maxHeadwindCreditKt;
+      notes.add('Headwind ${headwindKts.toStringAsFixed(0)} kt: credit limited to ${maxHeadwindCreditKt.toStringAsFixed(0)} kt (errs long)');
+    }
+
     // A correction that lengthens the distance must be set: a tailwind, an uphill takeoff or a downhill
     // landing never makes a distance shorter, so a factor of 0 (or missing) is "not set" and the result
     // would err short. A missing headwind or favourable-slope factor only loses a credit: that is allowed.
@@ -89,14 +124,14 @@ class Performance {
 
     final corrected = Calc.applyCorrections(
       base: r.meters!,
-      windKts: headwindKts,
+      windKts: windKts,
       slopePercent: slopePercent,
       headwindPercentPerKt: headwindFactor,
       tailwindPercentPerKt: tailwindFactor,
       slopePercentPerPercent: slopeFactor,
       isTakeoff: kind.isTakeoff,
     );
-    return PhaseResult.value(corrected * penalty, grassFallback: grassFallback, notes: r.notes);
+    return PhaseResult.value(corrected * penalty, grassFallback: grassFallback, notes: notes);
   }
 
   /// Compares [phase] (plus margin) with a declared distance. Pairings are fixed:
