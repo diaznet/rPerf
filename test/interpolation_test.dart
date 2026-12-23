@@ -63,6 +63,26 @@ void main() {
     test('OAT', () => expectLowest(to50(dr40, 900, 2000, -25), to50(dr40, 900, 2000, -20), 'OAT'));
   });
 
+  group('DA20 takeoff: nothing off the POH chart (its frame stops at 1000 m)', () {
+    test('10 000 ft is published up to 15 °C only (the line leaves the chart at ~18 °C)', () {
+      expect(to50(da20, 700, 10000, 15).ok, isFalse); // over 50 ft leaves the frame at 10 000 ft
+      final roll = Interpolator.distance(da20.points, 'concrete', DistanceKind.takeoffGroundRoll, 700, 10000, 20);
+      expect(roll.ok, isFalse);
+      expect(roll.error, contains('above the POH data'));
+      expect(Interpolator.distance(da20.points, 'concrete', DistanceKind.takeoffGroundRoll, 700, 10000, 15).ok, isTrue);
+    });
+
+    test('over 50 ft is refused where the chart leaves its frame, never read as ~1000 m', () {
+      // was 1008 m for an 853 m ground roll
+      expect(to50(da20, 800, 6000, 40).ok, isFalse);
+      expect(Interpolator.distance(da20.points, 'concrete', DistanceKind.takeoffGroundRoll, 800, 6000, 40).meters, 853);
+    });
+
+    test('no takeoff tailwind factor until the POH value is entered', () {
+      expect(da20.points.every((p) => p.tailwindTakeoffPercentPerKt == null), isTrue);
+    });
+  });
+
   group('DA20 landing: one POH table at 800 kg and standard temperature', () {
     DistanceResult ld50(double w, double pa, double oat) =>
         Interpolator.distance(da20.points, 'concrete', DistanceKind.landingOver50, w, pa, oat);
