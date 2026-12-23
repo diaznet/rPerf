@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rperf/models/aircraft.dart';
+import 'package:rperf/models/performance_point.dart';
 import 'package:rperf/services/import_export_service.dart';
 import 'package:rperf/services/interpolation.dart';
 
@@ -130,6 +131,33 @@ void main() {
       final r = to50(dr40, 900, 0, -20);
       expect(r.headwindPercentPerKt, 1.8);
       expect(r.tailwindPercentPerKt, 5);
+    });
+  });
+
+  group('between points, correction factors take the conservative side, they are not blended', () {
+    // Two points 100 kg apart, read halfway: the distance is interpolated, the factors are not
+    DistanceResult mid({double? hwA, double? hwB, double? twA, double? twB}) {
+      PerformancePoint p(double w, double d, double? hw, double? tw) => PerformancePoint(
+          runwayType: 'concrete', weightKg: w, pressureAltitudeFt: 0, oatC: 15, takeoffOver50M: d,
+          headwindTakeoffPercentPerKt: hw, tailwindTakeoffPercentPerKt: tw);
+      return Interpolator.distance([p(800, 500, hwA, twA), p(900, 600, hwB, twB)], 'concrete',
+          DistanceKind.takeoffOver50, 850, 0, 15);
+    }
+
+    test('the largest tailwind penalty and the smallest headwind credit', () {
+      final r = mid(hwA: 2, hwB: 3, twA: 4, twB: 5);
+      expect(r.meters, closeTo(550, 1e-9));
+      expect(r.headwindPercentPerKt, 2);
+      expect(r.tailwindPercentPerKt, 5);
+    });
+
+    test('a tailwind factor of 0 (not set) next to a set one stays not set, never halves the penalty', () {
+      expect(mid(twA: 0, twB: 4).tailwindPercentPerKt, 0);
+    });
+
+    test("a point without its own factor makes the aircraft's apply", () {
+      expect(mid(twA: null, twB: 4).tailwindPercentPerKt, isNull);
+      expect(mid(hwA: 3, hwB: null).headwindPercentPerKt, isNull);
     });
   });
 }
