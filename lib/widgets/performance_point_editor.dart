@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/performance_point.dart';
 
 class PerformancePointEditor extends StatefulWidget {
@@ -13,7 +13,7 @@ class _PerformancePointEditorState extends State<PerformancePointEditor> {
   String runwayType = 'concrete';
   final weightCtrl = TextEditingController();
   final altCtrl = TextEditingController();
-  final deltaCtrl = TextEditingController();
+  final oatCtrl = TextEditingController();
   final toGrCtrl = TextEditingController();
   final to50Ctrl = TextEditingController();
   final ldGrCtrl = TextEditingController();
@@ -36,11 +36,11 @@ class _PerformancePointEditorState extends State<PerformancePointEditor> {
       runwayType = p.runwayType;
       weightCtrl.text = p.weightKg.toString();
       altCtrl.text = p.pressureAltitudeFt.toString();
-      deltaCtrl.text = p.deltaIsaC.toString();
-      toGrCtrl.text = p.takeoffGroundRollM.toString();
-      to50Ctrl.text = p.takeoffOver50M.toString();
-      ldGrCtrl.text = p.landingGroundRollM.toString();
-      ld50Ctrl.text = p.landingOver50M.toString();
+      oatCtrl.text = p.oatC.toString();
+      if (p.takeoffGroundRollM != null) toGrCtrl.text = p.takeoffGroundRollM.toString();
+      if (p.takeoffOver50M != null) to50Ctrl.text = p.takeoffOver50M.toString();
+      if (p.landingGroundRollM != null) ldGrCtrl.text = p.landingGroundRollM.toString();
+      if (p.landingOver50M != null) ld50Ctrl.text = p.landingOver50M.toString();
       if (p.headwindTakeoffPercentPerKt != null) hwToCtrl.text = p.headwindTakeoffPercentPerKt.toString();
       if (p.tailwindTakeoffPercentPerKt != null) twToCtrl.text = p.tailwindTakeoffPercentPerKt.toString();
       if (p.headwindLandingPercentPerKt != null) hwLdCtrl.text = p.headwindLandingPercentPerKt.toString();
@@ -58,7 +58,7 @@ class _PerformancePointEditorState extends State<PerformancePointEditor> {
 
   @override
   void dispose() {
-    weightCtrl.dispose(); altCtrl.dispose(); deltaCtrl.dispose();
+    weightCtrl.dispose(); altCtrl.dispose(); oatCtrl.dispose();
     toGrCtrl.dispose(); to50Ctrl.dispose(); ldGrCtrl.dispose(); ld50Ctrl.dispose();
     hwToCtrl.dispose(); twToCtrl.dispose(); hwLdCtrl.dispose();
     twLdCtrl.dispose(); slToCtrl.dispose(); slLdCtrl.dispose();
@@ -106,15 +106,15 @@ class _PerformancePointEditorState extends State<PerformancePointEditor> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
-                    controller: deltaCtrl,
+                    controller: oatCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Delta ISA (°C)'),
+                    decoration: const InputDecoration(labelText: 'OAT (°C)'),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            const Align(alignment: Alignment.centerLeft, child: Text('Distances (meters)')),
+            const Align(alignment: Alignment.centerLeft, child: Text('Distances (meters) — leave blank if not in the POH')),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -196,15 +196,25 @@ class _PerformancePointEditorState extends State<PerformancePointEditor> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         ElevatedButton(
           onPressed: () {
+            final weight = _opt(weightCtrl);
+            final alt = _opt(altCtrl);
+            final oat = _opt(oatCtrl);
+            // A point needs its full coordinates; a silent 0 would place it on the wrong grid line
+            if (weight == null || alt == null || oat == null) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Weight, pressure altitude and OAT are required')),
+              );
+              return;
+            }
             final p = PerformancePoint(
               runwayType: runwayType,
-              weightKg: double.tryParse(weightCtrl.text.trim()) ?? 0.0,
-              pressureAltitudeFt: double.tryParse(altCtrl.text.trim()) ?? 0.0,
-              deltaIsaC: double.tryParse(deltaCtrl.text.trim()) ?? 0.0,
-              takeoffGroundRollM: double.tryParse(toGrCtrl.text.trim()) ?? 0.0,
-              takeoffOver50M: double.tryParse(to50Ctrl.text.trim()) ?? 0.0,
-              landingGroundRollM: double.tryParse(ldGrCtrl.text.trim()) ?? 0.0,
-              landingOver50M: double.tryParse(ld50Ctrl.text.trim()) ?? 0.0,
+              weightKg: weight,
+              pressureAltitudeFt: alt,
+              oatC: oat,
+              takeoffGroundRollM: _opt(toGrCtrl),
+              takeoffOver50M: _opt(to50Ctrl),
+              landingGroundRollM: _opt(ldGrCtrl),
+              landingOver50M: _opt(ld50Ctrl),
               headwindTakeoffPercentPerKt: _opt(hwToCtrl),
               tailwindTakeoffPercentPerKt: _opt(twToCtrl),
               headwindLandingPercentPerKt: _opt(hwLdCtrl),

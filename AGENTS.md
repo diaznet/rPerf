@@ -1,0 +1,141 @@
+# rPerf
+
+Flutter mobile/desktop app that calculates takeoff and landing performance for general aviation aircraft. Pilots load performance data from their Pilot's Operating Handbook (POH), and the app interpolates distances for the current conditions (weight, pressure altitude, temperature, wind, slope, runway surface). Status: work in progress, personal use. Accuracy matters: results feed real flight planning.
+
+**Safety rule:** when computing distances, favor results that err long (conservative) over results that err short, and flag anything that could underestimate a distance.
+
+This repo sits in a workspace next to `../rPerf-Tools/` (browser tools that produce the CSV profiles this app imports). The CSV columns are a contract between the two: change them on both sides together.
+
+## Features
+
+- **Aircraft profiles**: create, edit, duplicate, import/export (CSV only) aircraft with POH performance points (weight, pressure altitude, OAT → distances).
+- **Computation**: interpolation over weight × pressure altitude × OAT for takeoff ground roll, takeoff over 50 ft, landing ground roll, landing over 50 ft.
+- **Corrections**: headwind/tailwind and slope factors (per aircraft, optionally per point), plus a grass penalty when the profile has no grass data.
+- **Safety margin**: slider 0–100% applied on top of computed distances.
+- **Strict envelope**: inputs outside the POH data, or a weight above MTOW, give an error instead of a number.
+- **Airport & runway lookup**: on-demand from the OpenAIP API, cached in Hive and cleared each AIRAC cycle; declared distances (TORA/TODA/LDA) per runway direction.
+- **Visuals**: runway go/no-go diagram, circular performance gauges, wind rose with headwind/crosswind breakdown.
+
+## Commands
+
+Run from this folder (`rPerf/`):
+
+```bash
+flutter pub get                    # install dependencies
+flutter run                        # debug build
+flutter analyze                    # static analysis
+flutter test                       # unit tests run against the bundled plane_samples profiles
+dart run build_runner build --delete-conflicting-outputs  # regenerate Hive adapters (*.g.dart)
+flutter build apk --release        # Android release
+flutter build ios --release        # iOS release
+```
+
+CI: `.github/workflows/dev.yml` and `release.yml`.
+
+## Stack
+
+- Dart (SDK ^3.13.0), Flutter >=3.47 with Material 3 via `package:material_ui` (import `package:material_ui/material_ui.dart`, not the deprecated `package:flutter/material.dart`). Android: Gradle 9.5, AGP 9.3, Kotlin 2.4, Java 17. Targets: Android (primary), iOS, desktop (partial: export falls back to the Downloads folder).
+- Dependencies: `hive_ce` / `hive_ce_flutter` (local storage; maintained continuation of Hive v2), dev: `hive_ce_generator` + `build_runner`, `http` (OpenAIP), `path_provider`, `file_picker`, `share_plus`, `flutter_file_dialog`, `uuid`.
+- Dev tooling: `flutter_launcher_icons` generates the app icon from `assets/images/rperf_logo.png`.
+- Lints: `package:flutter_lints/flutter.yaml`, no custom overrides.
+- Native code: Flutter-generated boilerplate only (Kotlin `MainActivity`, Swift `AppDelegate`).
+- External API: OpenAIP (`api.core.openaip.net/api`). The user supplies the API key in Settings. Hive boxes: `airport_meta` (API key, current AIRAC cycle as `YYNN`, e.g. `2605`), `airports_box` and `runways_box` (raw maps per ICAO).
+- Errors: API and import failures are caught and logged with `debugPrint`; there is no crash reporting or analytics.
+
+## Structure
+
+```
+lib/
+  main.dart        entry point: Hive init (error screen on failure), MaterialApp
+  models/          Aircraft, PerformancePoint, CorrectionFactors (Hive objects, *.g.dart adapters);
+                   Airport, Runway, RunwayDirection (plain classes, JSON)
+  pages/           aircraft_list_page (home), aircraft_edit_page, compute_page (calculator + airport/runway)
+  services/        hive_service, airport_service (OpenAIP + cache + AIRAC), calculations (Calc),
+                   interpolation (Interpolator), performance (corrections + runway checks), import_export_service (CSV)
+  widgets/         labeled_text_field, stepper_field, performance_point_editor, performance_gauge,
+                   runway_visualization, wind_arrow
+assets/images/     app logo (launcher icon source) and splash image
+plane_samples/     bundled sample aircraft CSVs (DA20, DR400, SportStar), importable from the app
+test/              unit tests (interpolation envelope, performance/runway checks, airport parsing, aircraft, runway diagram) + widget smoke test
+```
+
+Data flow: pages → services → Hive boxes. Navigation is imperative `Navigator.push` between three pages (list → edit, list → compute).
+
+Pages:
+- **Aircraft list** (home): tap an aircraft → calculator; long-press → bottom sheet (Edit, Duplicate, Export (share), Delete); FAB creates an aircraft and opens the editor. App bar: Import (CSV file or a bundled sample), Export (share/save all), Settings menu (OpenAIP API key, Flush airport cache, About).
+- **Aircraft edit**: metadata, correction factors, and the list of performance points (add/edit via the `PerformancePointEditor` dialog).
+- **Compute**: condition inputs, margin slider, results, then the airport section. Typing an ICAO code suggests cached airports; 4 characters fetch it from OpenAIP; without an API key a SnackBar offers "Go to Settings". Selecting a runway direction fills elevation and TORA/TODA/LDA (editable).
+
+Widgets: `StepperField` (text field with −/+ buttons, step/min/max/precision), `LabeledTextField` (labelled `TextField`), `PerformancePointEditor` (dialog form for one point), `PerformanceGauge` (circular required-vs-available gauge), `RunwayVisualization` (`CustomPaint` runway diagram), `WindArrow` (wind rose with headwind/crosswind).
+
+## Conventions
+
+- **Services are static-only classes**: no instances, no dependency injection (`HiveService`, `AirportService`, `ImportExportService`, `Calc`, `Interpolator`, `Performance`). Follow this pattern.
+- **No state management library**: `StatefulWidget`, `ValueListenableBuilder` on `box.listenable()` for Hive-driven updates, `ValueNotifier` for `AirportService.status`. Create controllers in `initState`, dispose them in `dispose`.
+- **Hive**: persisted models extend `HiveObject` with `@HiveType`/`@HiveField`. TypeIds are fixed: Aircraft=0, PerformancePoint=1, CorrectionFactors=2; never renumber or reuse fields (PerformancePoint field 3, the old ΔISA, is retired). Aircraft live in the `aircraft_box_v2` box. Bump `AirportService._cacheSchema` when the cached airport/runway format changes. Check `Hive.isAdapterRegistered` before registering. Airport/runway data is cached as raw maps, not Hive objects.
+- **JSON**: manual `toJson()` / `fromJson()`, defensive defaults (`?? ''`, `?? 0`, `.toDouble()`).
+- **Naming**: camelCase members, PascalCase classes, `_` prefix for private. Exception: the app widget is `rPerfApp` (product branding), so keep it.
+- **Files**: one primary class per file, named after it. Relative imports inside `lib/`. Widgets are self-contained, with no cross-widget dependencies.
+- **Style**: compact; simple statements may share a line (`if (mounted) setState(() {});`).
+- **UI**: forms use `Wrap` with fixed-width `SizedBox`es; dialogs via `showDialog<T>` returning typed results.
+
+## Calculations
+
+- Pressure altitude: `elev + (1013.25 − QNH) × 27` (hPa) or `elev + (29.92 − QNH) × 1000` (inHg).
+- ISA temperature: `15 − 1.9812 × PA/1000`. ΔISA and density altitude (`PA + 120 × ΔISA`) are displayed for information only; they play no part in the distance calculation.
+- **Interpolation axes are weight × pressure altitude × OAT**, the POH chart's own axes. Points are stored with `oatC`, exactly the CSV `temperatureC`; never convert to ΔISA.
+- **The data is the envelope.** Each of the four distances is interpolated separately, from the points that publish it (`null` = not published; never write 0 for "missing"). On every axis the input must lie between two data values or on one; otherwise `Interpolator.distance` returns an error naming the axis and range. Never clamp or extrapolate, and never return 0 m for missing data.
+- Weight above MTOW, or an unreadable weight/OAT/QNH/elevation, is an input error: no silent defaults.
+- Wind: with a wind direction and a runway selected, the correction uses the signed runway headwind component (negative = tailwind); otherwise the wind field is the signed headwind.
+- Corrections are multiplicative with a floor of 0.1. Uphill slope lengthens takeoff and shortens landing. Grass without grass data = concrete × grass penalty, per distance; no penalty set = error.
+- Runway checks use fixed pairings, margin included: takeoff ground roll ↔ TORA and takeoff over 50 ft ↔ TODA (most limiting decides; a distance the POH doesn't publish is skipped), landing over 50 ft ↔ LDA. The "Distance type" selector only changes what the results table shows.
+- Declared distances are used as published by OpenAIP. An unpublished TORA or LDA stays empty (`null`) and its check asks for the AIP value. An unpublished TODA is filled from TORA (TODA = TORA + clearway, so TORA never overstates it), visibly marked as a guess in the form and labelled "TODA (from TORA)" in the check; typing in the field makes it the pilot's value. Never substitute the physical runway length.
+- A runway check with no verdict crosses the runway diagram out in red (EFIS-style); a check skipped only because the POH lacks that distance is not crossed out.
+
+## CSV format
+
+19 columns, aircraft metadata repeated on every row:
+`aircraftId, registration, name, mtowKg, grassPenaltyPercentIfNoGrassData, runwayType, weightKg, pressureAltitudeFt, temperatureC, takeoffGroundRollM, takeoffOver50M, landingGroundRollM, landingOver50M, headwindTO%/kt, tailwindTO%/kt, headwindLDG%/kt, tailwindLDG%/kt, slopeTO%/%, slopeLDG%/%`.
+`rPerf-Tools`' profile generator writes the same columns (see `docs/data-format.md`), so keep both sides in sync.
+
+<!-- trail:start -->
+## Trail — repo context graph
+
+This repo is indexed in `.trail/cache/`: small linked markdown nodes that explain each
+system and carry exact file:line spans, kept in sync with the code through git.
+
+For ANY task here — understanding how something works, finding where code lives,
+or scoping a change — get context from the graph before grepping or opening
+source files. Re-ask freely (it's cheap) and reuse literal identifiers you
+already have (symbol, error string, file name) as the query. New to this repo?
+Run `trail map` first — a token-budgeted orientation (dir clusters, hubs,
+hotspots), no LLM, no key.
+
+- Run `trail ask "<your question>" --source` → ranked nodes with the relevant
+  code spans inlined (each hit's ≤8-line crux by default; `--full` for whole
+  definitions when the crux isn't enough). Match the tool to the task shape:
+  for understanding or editing, the top node IS the answer — cite its
+  `covers:` file:line spans and edit straight from `--source`. For
+  exhaustive tasks ("every occurrence / every caller of this pattern"), ranked
+  results are top-N, not complete — run `trail grep "<literal>"` instead
+  (exhaustive over indexed files, grouped by enclosing symbol), falling back
+  to raw `grep -rn` only for unindexed files.
+- `trail skeleton <file>` → every definition's signature + span, ~10× cheaper
+  than reading the file; use it to skim an API surface.
+- `trail callers <symbol>` gives precomputed, exact edges — who calls this.
+  Add `--direction out` for what it calls, or `--depth N` to walk
+  transitively for the full blast radius. For structural questions, skip
+  ranking and use this directly.
+- Or browse: `.trail/cache/INDEX.md` lists every node; follow the links.
+- Monorepos and folders of multiple repos rank fairly across sub-projects —
+  hits carry `[scope/]` labels naming which one they're from. Narrow with
+  `trail ask "<task>" --in <scope>/` once you know where you're working.
+
+If a returned span is truncated ("+N more lines"), open the file at that exact
+range before finalizing. Only open source files when a node genuinely lacks a
+needed detail, and then at the exact file:line the node points to — never
+re-read whole files.
+
+After big code changes, refresh the graph with `trail build` (deterministic,
+no API key, $0).
+<!-- trail:end -->

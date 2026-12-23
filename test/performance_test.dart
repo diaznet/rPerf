@@ -1,0 +1,93 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rperf/models/aircraft.dart';
+import 'package:rperf/services/calculations.dart';
+import 'package:rperf/services/import_export_service.dart';
+import 'package:rperf/services/interpolation.dart';
+import 'package:rperf/services/performance.dart';
+
+Aircraft sample(String file) => ImportExportService.parseCsv(File('plane_samples/$file').readAsStringSync()).single;
+
+void main() {
+  final dr40 = sample('sample-dr40.csv'); // TO over 50 ft at 900 kg / 0 ft / -20 °C = 370 m; HW 1.8 %/kt, TW 5 %/kt
+  final evss = sample('sample-evss.csv');
+
+  PhaseResult phase(Aircraft a, {String runway = 'concrete', DistanceKind kind = DistanceKind.takeoffOver50, double headwind = 0}) =>
+      Performance.phase(
+        aircraft: a, runwayType: runway, kind: kind,
+        weightKg: a == dr40 ? 900 : 600, paFt: 0, oatC: a == dr40 ? -20 : 15,
+        headwindKts: headwind, slopePercent: 0,
+      );
+
+  group('wind', () {
+    test('headwind shortens and tailwind lengthens the distance', () {
+      expect(phase(dr40).meters, closeTo(370, 1e-9));
+      expect(phase(dr40, headwind: 10).meters, closeTo(370 * (1 - 0.18), 1e-9));
+      expect(phase(dr40, headwind: -10).meters, closeTo(370 * 1.5, 1e-9));
+    });
+
+    test('a wind from behind the runway is a tailwind component', () {
+      // Runway 27, wind 15 kt from 090: what the compute page now feeds into the correction
+      final c = Calc.windComponents(windDirDeg: 90, runwayHdgDeg: 270, windSpeedKts: 15);
+      expect(c.headwind, closeTo(-15, 1e-9));
+      expect(phase(dr40, headwind: c.headwind).meters!, greaterThan(phase(dr40).meters!));
+    });
+  });
+
+  group('grass', () {
+    test('without grass data, concrete data plus the grass penalty is used', () {
+      final r = phase(dr40, runway: 'grass');
+      expect(r.grassFallback, isTrue);
+      expect(r.meters, closeTo(370 * 1.15, 1e-9));
+    });
+
+    test('grass data is used directly when the POH has it', () {
+      expect(phase(evss, runway: 'grass').grassFallback, isFalse);
+    });
+
+    test('no grass data and no penalty set is an error', () {
+      final noPenalty = Aircraft(
+        id: 'x', registration: 'X', name: 'X', mtowKg: dr40.mtowKg,
+        correctionFactors: dr40.correctionFactors, points: dr40.points,
+      );
+      expect(phase(noPenalty, runway: 'grass').ok, isFalse);
+    });
+  });
+
+  group('runway checks', () {
+    final ok = phase(dr40); // 370 m
+
+    test('compares the distance plus margin with the declared distance', () {
+      final c = Performance.check('TODA', ok, 400, 1.2);
+      expect(c.requiredM, closeTo(444, 1e-9));
+      expect(c.fits, isFalse);
+    });
+
+    test('a declared distance that is not published is an error', () {
+      final c = Performance.check('TODA', ok, null, 1.2);
+      expect(c.ok, isFalse);
+      expect(c.notChecked, isFalse);
+      expect(c.error, contains('not published'));
+    });
+
+    test('a distance the POH does not publish is skipped, the other check decides', () {
+      final tora = Performance.check('TORA', phase(dr40, kind: DistanceKind.takeoffGroundRoll), 800, 1.0);
+      final toda = Performance.check('TODA', ok, 800, 1.0);
+      expect(tora.notChecked, isTrue);
+      expect(Performance.limiting([tora, toda]).label, 'TODA');
+    });
+
+    test('the most limiting check decides the takeoff verdict', () {
+      final tora = Performance.check('TORA', const PhaseResult.value(300), 400, 1.0); // 75 %
+      final toda = Performance.check('TODA', const PhaseResult.value(370), 450, 1.0); // 82 %
+      expect(Performance.limiting([tora, toda]).label, 'TODA');
+    });
+
+    test('a blocking error wins over a passing check', () {
+      final tora = Performance.check('TORA', const PhaseResult.value(300), null, 1.0);
+      final toda = Performance.check('TODA', ok, 800, 1.0);
+      expect(Performance.limiting([tora, toda]).error, contains('TORA not published'));
+    });
+  });
+}

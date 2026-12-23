@@ -1,4 +1,4 @@
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'performance_point.dart';
 import 'correction_factors.dart';
 
@@ -32,4 +32,15 @@ class Aircraft extends HiveObject {
   }) : points = points ?? [];
 
   bool hasRunwayType(String type) => points.any((p) => p.runwayType == type);
+
+  /// Independent copy: editing the duplicate's points or factors never touches this aircraft.
+  Aircraft duplicate({required String id, required String registration}) => Aircraft(
+    id: id,
+    registration: registration,
+    name: name,
+    mtowKg: mtowKg,
+    grassPenaltyPercentIfNoGrassData: grassPenaltyPercentIfNoGrassData,
+    correctionFactors: correctionFactors.copy(),
+    points: [for (final p in points) p.copy()],
+  );
 }

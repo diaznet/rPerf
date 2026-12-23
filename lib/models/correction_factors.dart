@@ -1,4 +1,4 @@
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 
 part 'correction_factors.g.dart';
 
@@ -25,4 +25,13 @@ class CorrectionFactors extends HiveObject {
     this.slopeTakeoffPercentPerPercent = 0.0,
     this.slopeLandingPercentPerPercent = 0.0,
   });
+
+  CorrectionFactors copy() => CorrectionFactors(
+    headwindTakeoffPercentPerKt: headwindTakeoffPercentPerKt,
+    tailwindTakeoffPercentPerKt: tailwindTakeoffPercentPerKt,
+    headwindLandingPercentPerKt: headwindLandingPercentPerKt,
+    tailwindLandingPercentPerKt: tailwindLandingPercentPerKt,
+    slopeTakeoffPercentPerPercent: slopeTakeoffPercentPerPercent,
+    slopeLandingPercentPerPercent: slopeLandingPercentPerPercent,
+  );
 }

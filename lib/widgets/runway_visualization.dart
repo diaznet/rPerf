@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Draws a single runway with one distance overlay (either TO or LDG).
 /// [distFromLeft] controls which end the overlay starts from:
@@ -8,11 +8,12 @@ class RunwayVisualization extends StatelessWidget {
   final String leIdent;
   final String heIdent;
   final double runwayLengthM;
-  final double availableM;    // TORA, TODA, or LDA
+  final double? availableM;   // TORA, TODA, or LDA; null when not published
   final String availableLabel; // e.g. "TORA", "TODA", "LDA"
   final double? distanceM;    // computed distance (with margin)
   final String operationLabel; // e.g. "Takeoff" or "Landing"
   final bool distFromLeft;    // true = overlay from left end
+  final bool unavailable;     // no verdict possible: runway crossed out in red, like an EFIS failure flag
 
   const RunwayVisualization({
     super.key,
@@ -24,6 +25,7 @@ class RunwayVisualization extends StatelessWidget {
     required this.operationLabel,
     required this.distFromLeft,
     this.distanceM,
+    this.unavailable = false,
   });
 
   @override
@@ -42,6 +44,7 @@ class RunwayVisualization extends StatelessWidget {
               availableM: availableM,
               distanceM: distanceM,
               distFromLeft: distFromLeft,
+              unavailable: unavailable,
             ),
           ),
         ),
@@ -53,14 +56,17 @@ class RunwayVisualization extends StatelessWidget {
 
   Widget _legend() {
     final items = <Widget>[];
-    if (distanceM != null && !distanceM!.isNaN) {
-      final ok = distanceM! <= availableM;
+    final avail = availableM;
+    if (unavailable) {
+      items.add(_legendItem(Colors.red, '$operationLabel: no result'));
+    } else if (distanceM != null && !distanceM!.isNaN && avail != null) {
+      final ok = distanceM! <= avail;
       items.add(_legendItem(
         ok ? Colors.green : Colors.red,
         '$operationLabel: ${distanceM!.toStringAsFixed(0)} m',
       ));
     }
-    items.add(_legendItem(Colors.white, '$availableLabel: ${availableM.toStringAsFixed(0)} m'));
+    items.add(_legendItem(Colors.white, avail == null ? '$availableLabel: not published' : '$availableLabel: ${avail.toStringAsFixed(0)} m'));
     return Wrap(spacing: 16, runSpacing: 4, children: items);
   }
 
@@ -80,9 +86,10 @@ class _RunwayPainter extends CustomPainter {
   final String leIdent;
   final String heIdent;
   final double runwayLengthM;
-  final double availableM;
+  final double? availableM;
   final double? distanceM;
   final bool distFromLeft;
+  final bool unavailable;
 
   _RunwayPainter({
     required this.leIdent,
@@ -91,6 +98,7 @@ class _RunwayPainter extends CustomPainter {
     required this.availableM,
     this.distanceM,
     required this.distFromLeft,
+    required this.unavailable,
   });
 
   @override
@@ -122,6 +130,16 @@ class _RunwayPainter extends CustomPainter {
     for (double dy = rwyTop + 6; dy < rwyTop + rwyHeight - 6; dy += 7) {
       canvas.drawLine(Offset(rwyLeft + 6, dy), Offset(rwyLeft + 6, dy + 3), threshPaint);
       canvas.drawLine(Offset(rwyLeft + rwyWidth - 6, dy), Offset(rwyLeft + rwyWidth - 6, dy + 3), threshPaint);
+    }
+
+    // No verdict, or nothing to compare against: draw the bare runway, crossed out when unavailable
+    final availableM = this.availableM;
+    if (unavailable || availableM == null) {
+      _drawArrow(canvas, rwyLeft, rwyWidth, centerY, distFromLeft);
+      _drawRunwayNumber(canvas, leIdent, rwyLeft + 26, rwyTop + rwyHeight / 2, true);
+      _drawRunwayNumber(canvas, heIdent, rwyLeft + rwyWidth - 26, rwyTop + rwyHeight / 2, false);
+      if (unavailable) _drawCross(canvas, Rect.fromLTWH(rwyLeft, rwyTop, rwyWidth, rwyHeight));
+      return;
     }
 
     // Scale: fit the max of physical length and available distance
@@ -171,6 +189,16 @@ class _RunwayPainter extends CustomPainter {
     _drawRunwayNumber(canvas, heIdent, rwyLeft + rwyWidth - 26, rwyTop + rwyHeight / 2, false);
   }
 
+  /// Red X from corner to corner of the runway rectangle (butt caps, so the lines end exactly at the corners).
+  void _drawCross(Canvas canvas, Rect rwy) {
+    final crossPaint = Paint()
+      ..color = Colors.red
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.butt;
+    canvas.drawLine(rwy.topLeft, rwy.bottomRight, crossPaint);
+    canvas.drawLine(rwy.bottomLeft, rwy.topRight, crossPaint);
+  }
+
   void _drawArrow(Canvas canvas, double rwyLeft, double rwyWidth, double cy, bool leftToRight) {
     final cx = rwyLeft + rwyWidth / 2;
     const len = 18.0;
@@ -207,5 +235,6 @@ class _RunwayPainter extends CustomPainter {
   bool shouldRepaint(covariant _RunwayPainter old) =>
       old.leIdent != leIdent || old.heIdent != heIdent ||
       old.runwayLengthM != runwayLengthM || old.availableM != availableM ||
-      old.distanceM != distanceM || old.distFromLeft != distFromLeft;
+      old.distanceM != distanceM || old.distFromLeft != distFromLeft ||
+      old.unavailable != unavailable;
 }

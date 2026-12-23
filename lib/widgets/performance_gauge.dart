@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Circular gauge showing runway usage as a percentage.
 /// Green < 60%, yellow 60-80%, red > 80%.
@@ -8,6 +8,7 @@ class PerformanceGauge extends StatelessWidget {
   final String label;
   final double? distanceM;
   final double? availableM;
+  final String? message; // set when there is no result: the gauge shows "—" and this text
 
   const PerformanceGauge({
     super.key,
@@ -15,9 +16,13 @@ class PerformanceGauge extends StatelessWidget {
     required this.label,
     this.distanceM,
     this.availableM,
+    this.message,
   });
 
+  bool get _hasResult => message == null && percentage.isFinite;
+
   Color _gaugeColor() {
+    if (!_hasResult) return Colors.grey;
     if (percentage >= 80) return Colors.red;
     if (percentage >= 60) return Colors.orange;
     return Colors.green;
@@ -25,7 +30,7 @@ class PerformanceGauge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final clamped = percentage.clamp(0, 120).toDouble();
+    final clamped = _hasResult ? percentage.clamp(0, 120).toDouble() : 0.0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -42,7 +47,7 @@ class PerformanceGauge extends StatelessWidget {
             ),
             child: Center(
               child: Text(
-                '${percentage.toStringAsFixed(0)}%',
+                _hasResult ? '${percentage.toStringAsFixed(0)}%' : '—',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -52,7 +57,13 @@ class PerformanceGauge extends StatelessWidget {
             ),
           ),
         ),
-        if (distanceM != null && availableM != null) ...[
+        if (!_hasResult && message != null) ...[
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 140,
+            child: Text(message!, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.red.shade700)),
+          ),
+        ] else if (distanceM != null && availableM != null) ...[
           const SizedBox(height: 4),
           Text(
             '${distanceM!.toStringAsFixed(0)} / ${availableM!.toStringAsFixed(0)} m',

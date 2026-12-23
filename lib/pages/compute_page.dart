@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/airport.dart';
 import '../services/hive_service.dart';
 import '../services/calculations.dart';
 import '../services/interpolation.dart';
+import '../services/performance.dart';
 import '../services/airport_service.dart' show AirportService, AirportDataStatus;
 import '../widgets/stepper_field.dart';
 import '../widgets/runway_visualization.dart';
@@ -23,7 +24,6 @@ class _ComputePageState extends State<ComputePage> {
   final qnhCtrl = TextEditingController(text: '1013');
   String qnhUnit = 'hPa';
   final tempCtrl = TextEditingController(text: '15');
-  bool isExtrapolated = false;
   final weightCtrl = TextEditingController(text: '0');
   final windCtrl = TextEditingController(text: '0');
   final windDirCtrl = TextEditingController();
@@ -36,10 +36,11 @@ class _ComputePageState extends State<ComputePage> {
   double? outDeltaIsa;
   double? outDensityAlt;
   double? outIsaTemp;
-  double? outTO;
-  double? outLD;
-  double? outTOMargin;
-  double? outLDMargin;
+
+  // Inputs that prevent any result (unreadable field, weight above MTOW); empty when computable
+  List<String> _inputErrors = [];
+  // Corrected distance (no margin) per phase; empty while _inputErrors is not
+  Map<DistanceKind, PhaseResult> _phases = {};
 
   // Airport / runway selection
   final icaoCtrl = TextEditingController();
@@ -54,6 +55,8 @@ class _ComputePageState extends State<ComputePage> {
   final toraCtrl = TextEditingController();
   final todaCtrl = TextEditingController();
   final ldaCtrl = TextEditingController();
+  // TODA field holds TORA because TODA isn't published; cleared once the pilot types their own TODA
+  bool _todaFromTora = false;
 
   @override
   void initState() {
@@ -108,70 +111,80 @@ class _ComputePageState extends State<ComputePage> {
   void _compute() {
     final a = HiveService.aircraftBox().get(widget.aircraftId)!;
 
-    final elevFt = double.tryParse(fieldElevCtrl.text) ?? 0.0;
-    final qnh = double.tryParse(qnhCtrl.text) ?? (qnhUnit == 'hPa' ? 1013.0 : 29.92);
-    final oat = double.tryParse(tempCtrl.text) ?? 15.0;
-    final w = double.tryParse(weightCtrl.text) ?? a.mtowKg;
-    final wind = double.tryParse(windCtrl.text) ?? 0.0;
-    final slope = double.tryParse(slopeCtrl.text) ?? 0.0;
-
-    final pa = Calc.pressureAltitudeFt(fieldElevationFt: elevFt, qnh: qnh, qnhUnit: qnhUnit);
-    final dIsa = Calc.deltaIsaC(pressureAltitudeFt: pa, oatC: oat);
-
-    final hasGrass = a.hasRunwayType('grass');
-    final chosenType = runwayType;
-
-    var interp = Interpolator.interpolate(a.points, chosenType, w, pa, dIsa);
-
-    bool appliedGrassPenalty = false;
-    if (chosenType == 'grass' && !hasGrass) {
-      interp = Interpolator.interpolate(a.points, 'concrete', w, pa, dIsa);
-      appliedGrassPenalty = true;
+    // Never substitute a default for an unreadable condition: a wrong OAT or QNH silently shortens distances
+    final errors = <String>[];
+    final elevFt = double.tryParse(fieldElevCtrl.text.trim());
+    final qnh = double.tryParse(qnhCtrl.text.trim());
+    final oat = double.tryParse(tempCtrl.text.trim());
+    final w = double.tryParse(weightCtrl.text.trim());
+    final slope = double.tryParse(slopeCtrl.text.trim()) ?? 0.0;
+    if (elevFt == null) errors.add('Enter the field elevation');
+    if (qnh == null) errors.add('Enter the QNH');
+    if (oat == null) errors.add('Enter the OAT');
+    if (w == null) {
+      errors.add('Enter the weight');
+    } else if (w > a.mtowKg) {
+      errors.add('Weight ${w.toStringAsFixed(0)} kg exceeds MTOW (${a.mtowKg.toStringAsFixed(0)} kg)');
     }
 
-    double toDist = distType == 'Ground roll' ? interp.toGround : interp.toOver50;
-    double ldDist = distType == 'Ground roll' ? interp.ldGround : interp.ldOver50;
+    final pa = (elevFt != null && qnh != null)
+        ? Calc.pressureAltitudeFt(fieldElevationFt: elevFt, qnh: qnh, qnhUnit: qnhUnit)
+        : null;
 
-    toDist = Calc.applyCorrections(
-      base: toDist, windKts: wind, slopePercent: slope,
-      headwindPercentPerKt: interp.headwindTakeoffPercentPerKt ?? a.correctionFactors.headwindTakeoffPercentPerKt,
-      tailwindPercentPerKt: interp.tailwindTakeoffPercentPerKt ?? a.correctionFactors.tailwindTakeoffPercentPerKt,
-      slopePercentPerPercent: interp.slopeTakeoffPercentPerPercent ?? a.correctionFactors.slopeTakeoffPercentPerPercent,
-      isTakeoff: true,
-    );
-    ldDist = Calc.applyCorrections(
-      base: ldDist, windKts: wind, slopePercent: slope,
-      headwindPercentPerKt: interp.headwindLandingPercentPerKt ?? a.correctionFactors.headwindLandingPercentPerKt,
-      tailwindPercentPerKt: interp.tailwindLandingPercentPerKt ?? a.correctionFactors.tailwindLandingPercentPerKt,
-      slopePercentPerPercent: interp.slopeLandingPercentPerPercent ?? a.correctionFactors.slopeLandingPercentPerPercent,
-      isTakeoff: false,
-    );
-
-    if (appliedGrassPenalty && a.grassPenaltyPercentIfNoGrassData != null) {
-      final factor = 1.0 + (a.grassPenaltyPercentIfNoGrassData! / 100.0);
-      toDist *= factor;
-      ldDist *= factor;
+    final phases = <DistanceKind, PhaseResult>{};
+    if (errors.isEmpty) {
+      for (final kind in DistanceKind.values) {
+        phases[kind] = Performance.phase(
+          aircraft: a, runwayType: runwayType, kind: kind,
+          weightKg: w!, paFt: pa!, oatC: oat!,
+          headwindKts: _effectiveHeadwind, slopePercent: slope,
+        );
+      }
     }
-
-    final marginFactor = 1.0 + (marginPercent / 100.0);
 
     setState(() {
-      isExtrapolated = interp.isExtrapolated;
+      _inputErrors = errors;
+      _phases = phases;
       outPressureAlt = pa;
-      outDeltaIsa = dIsa;
-      outDensityAlt = Calc.densityAltitudeFt(pressureAltitudeFt: pa, oatC: oat);
-      outIsaTemp = Calc.isaTempCAt(pa);
-      outTO = toDist;
-      outLD = ldDist;
-      outTOMargin = toDist * marginFactor;
-      outLDMargin = ldDist * marginFactor;
+      outDeltaIsa = (pa != null && oat != null) ? Calc.deltaIsaC(pressureAltitudeFt: pa, oatC: oat) : null;
+      outDensityAlt = (pa != null && oat != null) ? Calc.densityAltitudeFt(pressureAltitudeFt: pa, oatC: oat) : null;
+      outIsaTemp = pa != null ? Calc.isaTempCAt(pa) : null;
     });
   }
+
+  double get _marginFactor => 1.0 + (marginPercent / 100.0);
+
+  // "Distance type" only selects what the results table shows; runway checks use fixed pairings
+  DistanceKind get _shownTakeoff => distType == 'Ground roll' ? DistanceKind.takeoffGroundRoll : DistanceKind.takeoffOver50;
+  DistanceKind get _shownLanding => distType == 'Ground roll' ? DistanceKind.landingGroundRoll : DistanceKind.landingOver50;
+
+  static const _noResult = PhaseResult.failure('No result — fix the inputs above');
+
+  PhaseResult _phase(DistanceKind kind) => _phases[kind] ?? _noResult;
+
+  double? _declared(TextEditingController c) => double.tryParse(c.text.trim());
+
+  List<RunwayCheck> get _takeoffChecks => [
+    Performance.check('TORA', _phase(DistanceKind.takeoffGroundRoll), _declared(toraCtrl), _marginFactor),
+    Performance.check(_todaFromTora ? 'TODA (from TORA)' : 'TODA', _phase(DistanceKind.takeoffOver50), _declared(todaCtrl), _marginFactor),
+  ];
+
+  RunwayCheck get _takeoffVerdict => Performance.limiting(_takeoffChecks);
+
+  RunwayCheck get _landingCheck =>
+      Performance.check('LDA', _phase(DistanceKind.landingOver50), _declared(ldaCtrl), _marginFactor);
 
   RunwayDirection? get _activeDirection {
     if (_selectedRunway == null) return null;
     return _useLeDirection ? _selectedRunway!.le : _selectedRunway!.he;
   }
+
+  /// With a wind direction and a runway, the wind field is the total wind speed and the
+  /// correction uses its runway component; otherwise the field is the signed headwind itself.
+  bool get _windFromDirection => double.tryParse(windDirCtrl.text.trim()) != null && _runwayHeading != null;
+
+  double get _effectiveHeadwind =>
+      _windFromDirection ? _headwindComponent : (double.tryParse(windCtrl.text.trim()) ?? 0.0);
 
   bool get _windComponentsAvailable {
     final windSpeed = (double.tryParse(windCtrl.text.trim()) ?? 0).abs();
@@ -219,22 +232,6 @@ class _ComputePageState extends State<ComputePage> {
     if (xw.abs() < 0.5) return 'Crosswind: 0 kt';
     if (xw > 0) return 'Crosswind: $abs kt from right';
     return 'Crosswind: $abs kt from left';
-  }
-
-  double get _toAvailable {
-    final dir = _activeDirection;
-    if (dir == null) return 0;
-    // Use editable field value if pilot overrode it, else model value
-    if (distType == 'Ground roll') {
-      return double.tryParse(toraCtrl.text.trim()) ?? dir.toraM;
-    }
-    return double.tryParse(todaCtrl.text.trim()) ?? dir.todaM;
-  }
-
-  double get _ldAvailable {
-    final dir = _activeDirection;
-    if (dir == null) return 0;
-    return double.tryParse(ldaCtrl.text.trim()) ?? dir.ldaM;
   }
 
   void _onIcaoChanged(String value) {
@@ -306,10 +303,14 @@ class _ComputePageState extends State<ComputePage> {
       toraCtrl.clear();
       todaCtrl.clear();
       ldaCtrl.clear();
+      setState(() => _todaFromTora = false);
     } else {
-      toraCtrl.text = dir.toraM.toStringAsFixed(0);
-      todaCtrl.text = dir.todaM.toStringAsFixed(0);
-      ldaCtrl.text = dir.ldaM.toStringAsFixed(0);
+      // Unpublished TORA/LDA stay empty: the matching runway check then asks for the AIP value.
+      // Unpublished TODA is proposed from TORA, visibly marked as a guess.
+      toraCtrl.text = dir.toraM?.toStringAsFixed(0) ?? '';
+      todaCtrl.text = dir.todaOrTora?.toStringAsFixed(0) ?? '';
+      ldaCtrl.text = dir.ldaM?.toStringAsFixed(0) ?? '';
+      setState(() => _todaFromTora = dir.todaGuessedFromTora);
     }
   }
 
@@ -341,16 +342,6 @@ class _ComputePageState extends State<ComputePage> {
     if (w < 0) return Colors.orange.withValues(alpha: 0.08);
     if (w > 0) return Colors.green.withValues(alpha: 0.06);
     return null;
-  }
-
-  double _toPercent() {
-    if (outTOMargin == null || _toAvailable <= 0) return 0;
-    return (outTOMargin! / _toAvailable) * 100;
-  }
-
-  double _ldPercent() {
-    if (outLDMargin == null || _ldAvailable <= 0) return 0;
-    return (outLDMargin! / _ldAvailable) * 100;
   }
 
   @override
@@ -399,7 +390,7 @@ class _ComputePageState extends State<ComputePage> {
                     onChanged: (_) => _compute(),
                   ),
                 ),
-                SizedBox(width: 200, child: StepperField(label: 'Wind (kts) +head/-tail', controller: windCtrl, step: 1, precision: 0, onChanged: _compute, fillColor: _windFieldColor())),
+                SizedBox(width: 200, child: StepperField(label: _windFromDirection ? 'Wind speed (kts)' : 'Wind (kts) +head/-tail', controller: windCtrl, step: 1, precision: 0, onChanged: _compute, fillColor: _windFieldColor())),
                 SizedBox(
                   width: 200,
                   child: TextField(
@@ -409,7 +400,7 @@ class _ComputePageState extends State<ComputePage> {
                       labelText: 'Wind direction (°)',
                       hintText: 'e.g. 270',
                     ),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => _compute(),
                   ),
                 ),
                 SizedBox(width: 200, child: StepperField(label: 'Slope (%) +up/-down', controller: slopeCtrl, step: 1, precision: 0, onChanged: _compute)),
@@ -459,18 +450,20 @@ class _ComputePageState extends State<ComputePage> {
                   ],
                 ],
               ),
-            if (isExtrapolated)
+            if (_bannerErrors.isNotEmpty)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 margin: const EdgeInsets.only(top: 8, bottom: 8),
-                decoration: BoxDecoration(color: Colors.orange.shade100, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.orange.shade700)),
-                child: Row(children: [
-                  Icon(Icons.warning_amber_rounded, color: Colors.orange.shade800),
+                decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.red.shade700)),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.error_outline, color: Colors.red.shade800),
                   const SizedBox(width: 8),
-                  const Expanded(child: Text('Outside data envelope — results clamped to nearest POH data. Enter more performance points for accuracy.')),
+                  Expanded(child: Text(_bannerErrors.join('\n'))),
                 ]),
               ),
+            if (_grassNote != null)
+              Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_grassNote!, style: labelsStyle)),
             const SizedBox(height: 8),
             Card(child: Padding(padding: const EdgeInsets.all(16.0), child: _resultTable(labelsStyle))),
             const SizedBox(height: 24),
@@ -517,6 +510,7 @@ class _ComputePageState extends State<ComputePage> {
                           if (idx != null) {
                             setState(() { _selectedRunway = _runways[idx]; _useLeDirection = true; });
                             _fillDeclaredDistances();
+                            _compute(); // runway heading changes the wind component
                           }
                         },
                         decoration: const InputDecoration(labelText: 'Runway'),
@@ -535,6 +529,7 @@ class _ComputePageState extends State<ComputePage> {
                           if (v != null) {
                             setState(() => _useLeDirection = v);
                             _fillDeclaredDistances();
+                            _compute(); // runway heading changes the wind component
                           }
                         },
                         decoration: const InputDecoration(labelText: 'Direction'),
@@ -574,7 +569,7 @@ class _ComputePageState extends State<ComputePage> {
                   style: labelsStyle,
                 ),
                 const SizedBox(height: 8),
-                Text('Declared distances for RWY ${_activeDirection!.ident} (editable — verify against AIP)', style: labelsStyle),
+                Text('Declared distances for RWY ${_activeDirection!.ident} (editable — verify against AIP; empty = not published)', style: labelsStyle),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 12, runSpacing: 12,
@@ -585,7 +580,9 @@ class _ComputePageState extends State<ComputePage> {
                         controller: toraCtrl,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(labelText: 'TORA (m)', helperText: 'Take-Off Run Available'),
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (v) => setState(() {
+                          if (_todaFromTora) todaCtrl.text = v; // keep the guess in step with TORA
+                        }),
                       ),
                     ),
                     SizedBox(
@@ -593,8 +590,18 @@ class _ComputePageState extends State<ComputePage> {
                       child: TextField(
                         controller: todaCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'TODA (m)', helperText: 'Take-Off Dist. Available'),
-                        onChanged: (_) => setState(() {}),
+                        decoration: _todaFromTora
+                            ? InputDecoration(
+                                labelText: 'TODA (m)',
+                                filled: true,
+                                fillColor: Colors.orange.withValues(alpha: 0.12),
+                                prefixIcon: Icon(Icons.warning_amber_rounded, color: Colors.orange.shade800, size: 20),
+                                helperText: 'Not published — copied from TORA',
+                                helperMaxLines: 2,
+                                helperStyle: TextStyle(color: Colors.orange.shade800),
+                              )
+                            : const InputDecoration(labelText: 'TODA (m)', helperText: 'Take-Off Dist. Available'),
+                        onChanged: (_) => setState(() => _todaFromTora = false), // the pilot's own value now
                       ),
                     ),
                     SizedBox(
@@ -613,12 +620,7 @@ class _ComputePageState extends State<ComputePage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    PerformanceGauge(
-                      percentage: _toPercent(),
-                      label: 'Takeoff',
-                      distanceM: outTOMargin,
-                      availableM: _toAvailable > 0 ? _toAvailable : null,
-                    ),
+                    _gauge('Takeoff', _takeoffVerdict),
                     if (_windComponentsAvailable)
                       WindArrow(
                         windDirDeg: double.tryParse(windDirCtrl.text.trim()) ?? 0,
@@ -627,40 +629,21 @@ class _ComputePageState extends State<ComputePage> {
                         headwindKts: _headwindComponent,
                         crosswindKts: _crosswindComponent,
                       ),
-                    PerformanceGauge(
-                      percentage: _ldPercent(),
-                      label: 'Landing',
-                      distanceM: outLDMargin,
-                      availableM: _ldAvailable > 0 ? _ldAvailable : null,
-                    ),
+                    _gauge('Landing', _landingCheck),
                   ],
                 ),
                 const SizedBox(height: 16),
                 Text('Takeoff — RWY ${_activeDirection!.ident}', style: const TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                RunwayVisualization(
-                  leIdent: _selectedRunway!.leIdent,
-                  heIdent: _selectedRunway!.heIdent,
-                  runwayLengthM: _selectedRunway!.lengthM,
-                  availableM: _toAvailable,
-                  availableLabel: distType == 'Ground roll' ? 'TORA' : 'TODA',
-                  operationLabel: 'Takeoff',
-                  distFromLeft: _useLeDirection,
-                  distanceM: outTOMargin,
-                ),
+                ..._checkLines(_takeoffChecks, labelsStyle),
+                _runwayFor(_takeoffVerdict, 'Takeoff'),
                 const SizedBox(height: 16),
                 Text('Landing — RWY ${_activeDirection!.ident}', style: const TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                RunwayVisualization(
-                  leIdent: _selectedRunway!.leIdent,
-                  heIdent: _selectedRunway!.heIdent,
-                  runwayLengthM: _selectedRunway!.lengthM,
-                  availableM: _ldAvailable,
-                  availableLabel: 'LDA',
-                  operationLabel: 'Landing',
-                  distFromLeft: _useLeDirection,
-                  distanceM: outLDMargin,
-                ),
+                ..._checkLines([_landingCheck], labelsStyle),
+                _runwayFor(_landingCheck, 'Landing'),
+                const SizedBox(height: 4),
+                Text('Checks always use ground roll vs TORA and over 50 ft vs TODA / LDA, safety margin included.', style: labelsStyle),
               ],
               if (AirportService.lastUpdateInfo != null)
                 Padding(
@@ -670,7 +653,7 @@ class _ComputePageState extends State<ComputePage> {
             ],
             const SizedBox(height: 16),
             Text(
-              'Tip: Enter points from POH Section 5 as a grid of Pressure Altitude (ft) vs Delta ISA (°C) at specific weights. '
+              'Tip: Enter points from POH Section 5 as a grid of Pressure Altitude (ft) vs OAT (°C) at specific weights. '
               'If grass data is not available, set a grass penalty in the Aircraft editor.',
               style: labelsStyle,
             ),
@@ -720,22 +703,69 @@ class _ComputePageState extends State<ComputePage> {
                 Padding(padding: EdgeInsets.all(8), child: Text('With Margin')),
               ],
             ),
-            TableRow(children: [
-              Padding(padding: const EdgeInsets.all(8), child: Text('Takeoff: ${_fmt(outTO)} m')),
-              Padding(padding: const EdgeInsets.all(8), child: Text('Takeoff: ${_fmt(outTOMargin)} m')),
-            ]),
-            TableRow(children: [
-              Padding(padding: const EdgeInsets.all(8), child: Text('Landing: ${_fmt(outLD)} m')),
-              Padding(padding: const EdgeInsets.all(8), child: Text('Landing: ${_fmt(outLDMargin)} m')),
-            ]),
+            _resultRow('Takeoff', _phase(_shownTakeoff)),
+            _resultRow('Landing', _phase(_shownLanding)),
           ],
         ),
       ],
     );
   }
 
+  TableRow _resultRow(String label, PhaseResult r) {
+    final m = r.meters;
+    return TableRow(children: [
+      Padding(padding: const EdgeInsets.all(8), child: Text('$label: ${_fmt(m)} m')),
+      Padding(padding: const EdgeInsets.all(8), child: Text('$label: ${_fmt(m == null ? null : m * _marginFactor)} m')),
+    ]);
+  }
+
   static String _fmt(double? v) {
     if (v == null || v.isNaN) return '—';
     return v.toStringAsFixed(0);
   }
+
+  /// Everything that leaves a displayed result empty, deduplicated.
+  List<String> get _bannerErrors {
+    if (_inputErrors.isNotEmpty) return _inputErrors;
+    return {
+      for (final k in {_shownTakeoff, _shownLanding})
+        if (_phase(k).error != null) _phase(k).error!,
+    }.toList();
+  }
+
+  String? get _grassNote {
+    final a = HiveService.aircraftBox().get(widget.aircraftId)!;
+    final used = _phases.values.any((p) => p.grassFallback);
+    if (!used) return null;
+    return 'No grass data for some distances: concrete data + ${(a.grassPenaltyPercentIfNoGrassData ?? 0).toStringAsFixed(0)}% grass penalty used.';
+  }
+
+  Widget _gauge(String label, RunwayCheck c) => c.ok
+      ? PerformanceGauge(percentage: c.percent, label: '$label (${c.label})', distanceM: c.requiredM, availableM: c.availableM)
+      : PerformanceGauge(percentage: double.nan, label: label, message: c.error);
+
+  List<Widget> _checkLines(List<RunwayCheck> checks, TextStyle? style) => [
+    for (final c in checks)
+      Text(
+        c.ok
+            ? '${c.label}: ${c.requiredM!.toStringAsFixed(0)} m needed / ${c.availableM!.toStringAsFixed(0)} m available — ${c.fits ? 'OK' : 'DOES NOT FIT'}'
+            : c.notChecked
+                ? '${c.label}: not checked — ${c.error}'
+                : '${c.label}: ${c.error}',
+        style: style?.copyWith(color: c.ok ? (c.fits ? Colors.green.shade800 : Colors.red.shade800) : (c.notChecked ? null : Colors.red.shade800)),
+      ),
+    const SizedBox(height: 4),
+  ];
+
+  Widget _runwayFor(RunwayCheck c, String operation) => RunwayVisualization(
+    leIdent: _selectedRunway!.leIdent,
+    heIdent: _selectedRunway!.heIdent,
+    runwayLengthM: _selectedRunway!.lengthM,
+    availableM: c.ok ? c.availableM : null,
+    availableLabel: c.label,
+    operationLabel: operation,
+    distFromLeft: _useLeDirection,
+    distanceM: c.ok ? c.requiredM : null,
+    unavailable: !c.ok,
+  );
 }

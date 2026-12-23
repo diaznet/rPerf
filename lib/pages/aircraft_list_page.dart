@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/aircraft.dart';
@@ -159,7 +159,7 @@ class AircraftListPage extends StatelessWidget {
                   Expanded(
                     child: ListView.separated(
                       itemCount: list.length,
-                      separatorBuilder: (_, __) => const Divider(height: 0),
+                      separatorBuilder: (_, _) => const Divider(height: 0),
                       itemBuilder: (context, idx) {
                         final a = list[idx];
                         return ListTile(
@@ -270,16 +270,7 @@ class AircraftListPage extends StatelessWidget {
               title: const Text('Duplicate'),
               onTap: () async {
                 Navigator.pop(ctx);
-                final newId = const Uuid().v4();
-                final dup = Aircraft(
-                  id: newId,
-                  registration: '${a.registration}-COPY',
-                  name: a.name,
-                  mtowKg: a.mtowKg,
-                  correctionFactors: a.correctionFactors,
-                  grassPenaltyPercentIfNoGrassData: a.grassPenaltyPercentIfNoGrassData,
-                  points: a.points,
-                );
+                final dup = a.duplicate(id: const Uuid().v4(), registration: '${a.registration}-COPY');
                 await HiveService.addAircraft(dup);
               },
             ),

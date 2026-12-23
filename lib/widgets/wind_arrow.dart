@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Compact wind arrow showing wind direction relative to a runway heading.
 /// The arrow points in the direction the wind is coming FROM.
