@@ -126,6 +126,8 @@ class _ComputePageState extends State<ComputePage> {
     } else if (w > a.mtowKg) {
       errors.add('Weight ${w.toStringAsFixed(0)} kg exceeds MTOW (${a.mtowKg.toStringAsFixed(0)} kg)');
     }
+    final windDirError = Performance.windDirectionError(windDirCtrl.text, _runwayHeading);
+    if (windDirError != null) errors.add(windDirError);
 
     final pa = (elevFt != null && qnh != null)
         ? Calc.pressureAltitudeFt(fieldElevationFt: elevFt, qnh: qnh, qnhUnit: qnhUnit)
@@ -464,7 +466,7 @@ class _ComputePageState extends State<ComputePage> {
               ),
             if (_grassNote != null)
               Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_grassNote!, style: labelsStyle)),
-            for (final note in _belowDataNotes)
+            for (final note in _resultNotes)
               Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(note, style: labelsStyle)),
             const SizedBox(height: 8),
             Card(child: Padding(padding: const EdgeInsets.all(16.0), child: _resultTable(labelsStyle))),
@@ -735,8 +737,8 @@ class _ComputePageState extends State<ComputePage> {
     }.toList();
   }
 
-  /// Inputs below the POH data for any computed distance (the lowest published value was used).
-  List<String> get _belowDataNotes => {for (final p in _phases.values) ...p.notes}.toList();
+  /// Notes on any computed distance: inputs below the POH data, headwind credit capped.
+  List<String> get _resultNotes => {for (final p in _phases.values) ...p.notes}.toList();
 
   String? get _grassNote {
     final a = HiveService.aircraftBox().get(widget.aircraftId)!;

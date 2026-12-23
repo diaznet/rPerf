@@ -29,10 +29,33 @@ void main() {
       expect(phase(dr40, headwind: -10).meters, closeTo(370 * 1.5, 1e-9));
     });
 
+    test('headwind credit stops at 20 kt, with a note', () {
+      final r = phase(dr40, headwind: 30);
+      expect(r.meters, closeTo(370 * (1 - 0.018 * 20), 1e-9));
+      expect(r.notes, contains(contains('credit limited to 20 kt')));
+      expect(phase(dr40, headwind: 20).notes, isEmpty);
+    });
+
+    test('a tailwind above 10 kt is an error, 10 kt is computed', () {
+      expect(phase(dr40, headwind: -10).ok, isTrue);
+      final r = phase(dr40, headwind: -11);
+      expect(r.ok, isFalse);
+      expect(r.error, contains('above 10 kt'));
+    });
+
+    test('a wind direction that cannot be used is an error, never read as a headwind', () {
+      expect(Performance.windDirectionError('', null), isNull);
+      expect(Performance.windDirectionError('270', 90), isNull);
+      expect(Performance.windDirectionError('270', null), contains('needs a runway direction'));
+      expect(Performance.windDirectionError('27O', 90), contains('unreadable'));
+      expect(Performance.windDirectionError('VRB', 90), contains('unreadable'));
+      expect(Performance.windDirectionError('400', 90), contains('unreadable'));
+    });
+
     test('a wind from behind the runway is a tailwind component', () {
-      // Runway 27, wind 15 kt from 090: what the compute page now feeds into the correction
-      final c = Calc.windComponents(windDirDeg: 90, runwayHdgDeg: 270, windSpeedKts: 15);
-      expect(c.headwind, closeTo(-15, 1e-9));
+      // Runway 27, wind 8 kt from 090: what the compute page now feeds into the correction
+      final c = Calc.windComponents(windDirDeg: 90, runwayHdgDeg: 270, windSpeedKts: 8);
+      expect(c.headwind, closeTo(-8, 1e-9));
       expect(phase(dr40, headwind: c.headwind).meters!, greaterThan(phase(dr40).meters!));
     });
   });
