@@ -345,26 +345,26 @@ packages:
     dependency: "direct main"
     description:
       name: hive_ce
-      sha256: "819e229ef6136ddd34709072b8d69a67613e81bee0c0cd4c48ef30804cad805a"
+      sha256: "603673b46af7fb669838b3a0640c4e9d1c45fefdd55e10082ddf8dd1efdded3d"
       url: "https://pub.dev"
     source: hosted
-    version: "2.26.2"
+    version: "2.28.2"
   hive_ce_flutter:
     dependency: "direct main"
     description:
       name: hive_ce_flutter
-      sha256: "4b7fa78d7895fc7e2bb6cd367230e3381defc3c14dcc3751351207a67bc74b18"
+      sha256: "025e6421811e8794840f171df74950820308c9c36b0dd5c0ac82ae3da2775a0e"
       url: "https://pub.dev"
     source: hosted
-    version: "2.6.2"
+    version: "2.8.0"
   hive_ce_generator:
     dependency: "direct dev"
     description:
       name: hive_ce_generator
-      sha256: c7e72347b40646bbdcb4814cae599d3ad4de01555842af05f8f073b3f0435d4c
+      sha256: "62939dc3b8171679f29f915c6183363bf37a474da4984e4e44ac73385a544b0f"
       url: "https://pub.dev"
     source: hosted
-    version: "1.13.0"
+    version: "1.13.3"
   hooks:
     dependency: transitive
     description:
